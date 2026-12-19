@@ -1,0 +1,15 @@
+node_modules/
+dist/
+data/
+*.log
+.env
+.DS_Store
+pos/release/
+pos/data/
+public/downloads/
+backups/
+*.zip
+*.exe
+*.AppImage
+*.deb
+release/

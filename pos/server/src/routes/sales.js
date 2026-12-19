@@ -1,0 +1,255 @@
+import { Router } from 'express';
+import dayjs from 'dayjs';
+import { all, get, run, transaction, nextInvoiceNumber, syncProductStock, audit } from '../db/database.js';
+import { requireAuth, requirePermission, resolveBranch, canManageAllBranches } from '../middleware/auth.js';
+import { AppError, asyncHandler, parsePagination, money } from '../utils/http.js';
+import { getSetting, getSettings } from '../utils/settings.js';
+import { TENDER_METHODS, RECEIPT_POWERED_BY, RECEIPT_POWERED_BY_CONTACT } from '../config/constants.js';
+
+const router = Router();
+router.use(requireAuth);
+
+const SALE_SELECT = `
+  SELECT s.*, u.username AS cashier, u.full_name AS cashier_name, c.name AS customer_name, c.phone AS customer_phone,
+         b.name AS branch_name,
+         (SELECT GROUP_CONCAT(method, ', ') FROM sale_payments sp WHERE sp.sale_id = s.id) AS payment_methods,
+         (SELECT COALESCE(SUM(amount), 0) FROM sale_payments sp WHERE sp.sale_id = s.id) AS amount_tendered
+  FROM sales s
+  JOIN users u ON u.id = s.user_id
+  LEFT JOIN customers c ON c.id = s.customer_id
+  LEFT JOIN branches b ON b.id = s.branch_id
+`;
+
+function branchStock(productId, branchId) {
+  return get('SELECT quantity FROM branch_stock WHERE product_id = ? AND branch_id = ?', productId, branchId)?.quantity ?? 0;
+}
+
+function setBranchStock(productId, branchId, quantity) {
+  run(`INSERT INTO branch_stock (branch_id, product_id, quantity, updated_at) VALUES (?, ?, ?, ?)
+       ON CONFLICT(branch_id, product_id) DO UPDATE SET quantity = excluded.quantity, updated_at = excluded.updated_at`,
+    branchId, productId, quantity, new Date().toISOString());
+  syncProductStock(productId);
+}
+
+function loadSale(id) {
+  const sale = get(`${SALE_SELECT} WHERE s.id = ?`, id);
+  if (!sale) return null;
+  return {
+    ...sale,
+    items: all('SELECT * FROM sale_items WHERE sale_id = ? ORDER BY id', id),
+    payments: all('SELECT * FROM sale_payments WHERE sale_id = ? ORDER BY id', id),
+    change: money((sale.amount_tendered || 0) - sale.total)
+  };
+}
+
+router.get('/', requirePermission('sales.read'), asyncHandler(async (req, res) => {
+  const { page, limit, offset } = parsePagination(req.query, 50);
+  const clauses = [];
+  const params = [];
+  if (req.query.from) { clauses.push('s.sale_date >= ?'); params.push(dayjs(req.query.from).startOf('day').toISOString()); }
+  if (req.query.to) { clauses.push('s.sale_date <= ?'); params.push(dayjs(req.query.to).endOf('day').toISOString()); }
+  if (req.query.status) { clauses.push('s.status = ?'); params.push(req.query.status); }
+  if (req.query.customer_id) { clauses.push('s.customer_id = ?'); params.push(req.query.customer_id); }
+  if (req.query.user_id) { clauses.push('s.user_id = ?'); params.push(req.query.user_id); }
+  const branchId = req.query.branch_id || (canManageAllBranches(req) ? null : req.auth.branchId);
+  if (branchId && branchId !== 'all') { clauses.push('s.branch_id = ?'); params.push(branchId); }
+  if (req.query.search) {
+    clauses.push('(s.invoice_no LIKE ? OR c.name LIKE ? OR c.phone LIKE ?)');
+    const term = `%${req.query.search}%`;
+    params.push(term, term, term);
+  }
+  if (req.query.today === 'true' || req.query.today === '1') {
+    clauses.push('s.sale_date >= ?');
+    params.push(dayjs().startOf('day').toISOString());
+  }
+  const where = clauses.length ? `WHERE ${clauses.join(' AND ')}` : '';
+  const completedWhere = where ? `${where} AND s.status = 'COMPLETED'` : "WHERE s.status = 'COMPLETED'";
+  const total = get(`SELECT COUNT(*) AS c FROM sales s LEFT JOIN customers c ON c.id = s.customer_id ${where}`, ...params).c;
+  const sums = get(`SELECT COALESCE(SUM(total),0) AS revenue, COALESCE(SUM(profit),0) AS profit FROM sales s LEFT JOIN customers c ON c.id = s.customer_id ${completedWhere}`, ...params);
+  const rows = all(`${SALE_SELECT} ${where} ORDER BY s.created_at DESC, s.id DESC LIMIT ? OFFSET ?`, ...params, limit, offset);
+  res.json({
+    success: true,
+    data: rows.map(row => ({ ...row, change: money((row.amount_tendered || 0) - row.total) })),
+    summary: { revenue: money(sums.revenue), profit: money(sums.profit) },
+    pagination: { page, limit, total, pages: Math.ceil(total / limit) }
+  });
+}));
+
+router.get('/:id', requirePermission('sales.read'), asyncHandler(async (req, res) => {
+  const sale = loadSale(req.params.id);
+  if (!sale) throw new AppError('Sale not found', 404, 'NOT_FOUND');
+  res.json({ success: true, data: sale });
+}));
+
+router.post('/', requirePermission('pos.create'), asyncHandler(async (req, res) => {
+  const body = req.body || {};
+  const items = body.items;
+  if (!Array.isArray(items) || items.length === 0) throw new AppError('Add at least one item to the sale', 400, 'VALIDATION');
+
+  const payments = body.payments || [];
+  if (!Array.isArray(payments) || payments.length === 0) throw new AppError('At least one payment is required', 400, 'VALIDATION');
+  for (const payment of payments) {
+    if (!TENDER_METHODS.includes(payment.method)) throw new AppError(`Invalid payment method: ${payment.method}`, 400, 'VALIDATION');
+    if (!(Number(payment.amount) > 0)) throw new AppError('Payment amounts must be greater than zero', 400, 'VALIDATION');
+    if (payment.method === 'MPESA' && !String(payment.reference || '').trim()) {
+      throw new AppError('M-Pesa transactions require a reference number', 400, 'VALIDATION');
+    }
+  }
+
+  const settings = getSettings();
+  const branchId = resolveBranch(req, body.branch_id);
+  const normalized = [];
+  for (const item of items) {
+    const product = get('SELECT * FROM products WHERE id = ? AND is_active = 1', item.product_id);
+    if (!product) throw new AppError(`Product ID ${item.product_id} is not available`, 404, 'NOT_FOUND');
+    const qty = Number(item.quantity);
+    if (!Number.isFinite(qty) || qty <= 0) throw new AppError(`Invalid quantity for ${product.name}`, 400, 'VALIDATION');
+    const available = branchStock(product.id, branchId);
+    if (product.track_stock && qty > available && !settings.allowNegativeStock) {
+      throw new AppError(`Insufficient stock for ${product.name}. Available: ${available}`, 409, 'INSUFFICIENT_STOCK');
+    }
+    const unitPrice = item.unit_price !== undefined && item.unit_price !== '' ? Number(item.unit_price) : product.selling_price;
+    if (!Number.isFinite(unitPrice) || unitPrice < 0) throw new AppError(`Invalid price for ${product.name}`, 400, 'VALIDATION');
+    const lineDiscount = money(Number(item.discount) || 0);
+    const lineTotal = money(qty * unitPrice - lineDiscount);
+    normalized.push({ product, quantity: qty, unitPrice: money(unitPrice), discount: lineDiscount, lineTotal });
+  }
+
+  const subtotal = money(normalized.reduce((sum, item) => sum + item.lineTotal, 0));
+  const discount = money(Number(body.discount) || 0);
+  const taxable = Math.max(0, subtotal - discount);
+  const taxRate = Number(settings.taxRate) || 0;
+  const tax = money(taxable * taxRate);
+  const total = money(taxable + tax);
+  const profit = money(normalized.reduce((sum, item) => sum + (item.unitPrice - item.product.cost_price) * item.quantity, 0) - discount);
+
+  const tendered = payments.reduce((sum, p) => sum + Number(p.amount), 0);
+  if (tendered + 0.005 < total) throw new AppError(`Payment is short by ${money(total - tendered)}`, 400, 'INSUFFICIENT_PAYMENT');
+
+  if (body.customer_id) {
+    const customer = get('SELECT id FROM customers WHERE id = ?', body.customer_id);
+    if (!customer) throw new AppError('Customer not found', 404, 'NOT_FOUND');
+  }
+
+  const saleId = transaction(() => {
+    const now = new Date().toISOString();
+    const invoiceNo = nextInvoiceNumber(settings.invoicePrefix || 'POS');
+    const result = run(
+      `INSERT INTO sales (invoice_no, customer_id, user_id, branch_id, subtotal, discount, tax, total, profit, status, notes, sale_date, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'COMPLETED', ?, ?, ?, ?)`,
+      invoiceNo, body.customer_id || null, req.user.id, branchId, subtotal, discount, tax, total, profit,
+      body.notes || '', now, now, now
+    );
+    const id = Number(result.lastInsertRowid);
+
+    for (const item of normalized) {
+      run(
+        `INSERT INTO sale_items (sale_id, product_id, product_name, sku, quantity, unit_price, unit_cost, discount, line_total, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        id, item.product.id, item.product.name, item.product.sku, item.quantity, item.unitPrice,
+        item.product.cost_price, item.discount, item.lineTotal, now
+      );
+      const balance = branchStock(item.product.id, branchId) - item.quantity;
+      setBranchStock(item.product.id, branchId, balance);
+      run(
+        `INSERT INTO stock_movements (product_id, type, quantity, balance_after, unit_cost, reference, note, user_id, branch_id, created_at)
+         VALUES (?, 'SALE', ?, ?, ?, ?, ?, ?, ?, ?)`,
+        item.product.id, -item.quantity, balance, item.product.cost_price, invoiceNo, item.product.name, req.user.id, branchId, now
+      );
+    }
+
+    for (const payment of payments) {
+      run('INSERT INTO sale_payments (sale_id, method, amount, reference, created_at) VALUES (?, ?, ?, ?, ?)',
+        id, payment.method, money(payment.amount), payment.reference || '', now);
+    }
+    return id;
+  });
+
+  audit(req.user, 'SALE', 'sales', saleId, `${normalized.length} items, ${money(tendered)} tendered`);
+  res.status(201).json({ success: true, message: 'Sale completed', data: loadSale(saleId) });
+}));
+
+function reverseSale(sale, status, action, reason) {
+  return transaction(() => {
+    const now = new Date().toISOString();
+    run('UPDATE sales SET status = ?, notes = ?, updated_at = ? WHERE id = ?', status, `${sale.notes || ''}\n${action}: ${reason || ''}`.trim(), now, sale.id);
+    for (const item of sale.items) {
+      const product = get('SELECT id FROM products WHERE id = ?', item.product_id);
+      if (!product) continue;
+      const saleBranch = sale.branch_id || null;
+      const balance = branchStock(item.product_id, saleBranch) + item.quantity;
+      if (saleBranch) setBranchStock(item.product_id, saleBranch, balance);
+      run(
+        `INSERT INTO stock_movements (product_id, type, quantity, balance_after, unit_cost, reference, note, user_id, branch_id, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        item.product_id, action === 'VOID' ? 'VOID' : 'RETURN', item.quantity, balance,
+        item.unit_cost, sale.invoice_no, `${action} — ${reason || ''}`, null, saleBranch, now
+      );
+    }
+  });
+}
+
+router.post('/:id/void', requirePermission('sales.void'), asyncHandler(async (req, res) => {
+  const sale = loadSale(req.params.id);
+  if (!sale) throw new AppError('Sale not found', 404, 'NOT_FOUND');
+  if (sale.status !== 'COMPLETED') throw new AppError(`Only completed sales can be voided (status: ${sale.status})`, 409, 'INVALID_STATE');
+  reverseSale(sale, 'VOIDED', 'VOID', req.body?.reason);
+  audit(req.user, 'VOID_SALE', 'sales', sale.id, `${sale.invoice_no} — ${req.body?.reason || ''}`);
+  res.json({ success: true, message: `${sale.invoice_no} was voided and stock restored`, data: loadSale(sale.id) });
+}));
+
+router.post('/:id/refund', requirePermission('sales.refund'), asyncHandler(async (req, res) => {
+  const sale = loadSale(req.params.id);
+  if (!sale) throw new AppError('Sale not found', 404, 'NOT_FOUND');
+  if (sale.status !== 'COMPLETED') throw new AppError(`Only completed sales can be refunded (status: ${sale.status})`, 409, 'INVALID_STATE');
+  reverseSale(sale, 'REFUNDED', 'REFUND', req.body?.reason);
+  audit(req.user, 'REFUND_SALE', 'sales', sale.id, `${sale.invoice_no} — ${req.body?.reason || ''}`);
+  res.json({ success: true, message: `${sale.invoice_no} was refunded and stock restored`, data: loadSale(sale.id) });
+}));
+
+function escapeHtml(value) {
+  return String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
+}
+
+router.get('/:id/receipt', requirePermission('sales.read'), asyncHandler(async (req, res) => {
+  const sale = loadSale(req.params.id);
+  if (!sale) throw new AppError('Sale not found', 404, 'NOT_FOUND');
+  const settings = getSettings();
+  const currency = settings.currencySymbol || 'KSh';
+  const fmt = value => `${currency} ${Number(value).toLocaleString('en-KE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
+  if (req.query.format === 'html' || req.query.print === '1') {
+    const rows = sale.items.map(item => `<tr><td>${escapeHtml(item.product_name)}</td><td style="text-align:right">${item.quantity}</td><td style="text-align:right">${fmt(item.unit_price)}</td><td style="text-align:right">${fmt(item.line_total)}</td></tr>`).join('');
+    const pays = sale.payments.map(p => `<div><span>${escapeHtml(p.method)}</span><span style="float:right">${fmt(p.amount)}</span>${p.reference ? `<div style="font-size:11px;color:#555">Ref: ${escapeHtml(p.reference)}</div>` : ''}</div>`).join('');
+    return res.type('html').send(`<!doctype html><html><head><meta charset="utf-8"><title>${escapeHtml(sale.invoice_no)}</title>
+      <style>body{font-family:Consolas,'Courier New',monospace;width:80mm;margin:0 auto;padding:8mm;color:#111}
+      h1{font-size:18px;margin:0 0 2px;text-align:center}h2{font-size:13px;margin:0;text-align:center;font-weight:normal}
+      .center{text-align:center}.line{border-top:1px dashed #999;margin:8px 0}table{width:100%;border-collapse:collapse;font-size:12px}
+      td{padding:2px 0}.total{font-weight:bold;font-size:14px}small{font-size:11px;color:#555}
+      .powered{font-weight:bold;font-size:11px;letter-spacing:.3px;margin-top:4px}
+      @media print{@page{size:80mm auto;margin:0}}</style></head><body>
+      <h1>${escapeHtml(settings.businessName)}</h1><h2>${escapeHtml(settings.address)}</h2>
+      ${settings.phone ? `<div class="center">Tel: ${escapeHtml(settings.phone)}</div>` : ''}
+      <div class="line"></div><div>Invoice: <b>${escapeHtml(sale.invoice_no)}</b></div>
+      <div>Date: ${escapeHtml(dayjs(sale.sale_date).format('YYYY-MM-DD HH:mm'))}</div>
+      <div>Cashier: ${escapeHtml(sale.cashier_name || sale.cashier)}</div>
+      <div>Branch: ${escapeHtml(sale.branch_name || 'Main Branch')}</div>
+      ${sale.customer_name ? `<div>Customer: ${escapeHtml(sale.customer_name)}</div>` : ''}
+      <div class="line"></div><table><thead><tr><th>Item</th><th style="text-align:right">Qty</th><th style="text-align:right">Price</th><th style="text-align:right">Total</th></tr></thead><tbody>${rows}</tbody></table>
+      <div class="line"></div><div>Subtotal: <span style="float:right">${fmt(sale.subtotal)}</span></div>
+      ${sale.discount ? `<div>Discount: <span style="float:right">-${fmt(sale.discount)}</span></div>` : ''}
+      ${sale.tax ? `<div>${escapeHtml(settings.taxLabel || 'Tax')}: <span style="float:right">${fmt(sale.tax)}</span></div>` : ''}
+      <div class="total">TOTAL: <span style="float:right">${fmt(sale.total)}</span></div><div class="line"></div>${pays}
+      ${sale.change > 0 ? `<div>Change: <span style="float:right">${fmt(sale.change)}</span></div>` : ''}
+      <div class="line"></div>
+      ${settings.receiptFooter ? `<div class="center small">${escapeHtml(settings.receiptFooter)}</div>` : ''}
+      <div class="center powered">${escapeHtml(RECEIPT_POWERED_BY)}</div>
+      <div class="center small">${escapeHtml(RECEIPT_POWERED_BY_CONTACT)}</div>
+      <div class="center small">${escapeHtml(settings.businessName)} — ${escapeHtml(sale.status)}</div>
+      <script>window.addEventListener('load',()=>{setTimeout(()=>window.print(),250)})</script></body></html>`);
+  }
+
+  res.json({ success: true, data: { sale, settings, currency } });
+}));
+
+export default router;
