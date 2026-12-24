@@ -16,3 +16,4 @@ console.log('Packaged routes include audit:', files.some(file => file.endsWith('
 console.log('Packaged licence enforcement:', read('license.js').includes('requireLicense'));
 console.log('Packaged business catalogues:', files.some(file => file.endsWith('catalogs.js')));
 console.log('Packaged branch comparison:', read('reports.js').includes('branch-comparison'));
+console.log('Packaged edition:', read('edition.json').replace(/\s+/g, ' ').trim());

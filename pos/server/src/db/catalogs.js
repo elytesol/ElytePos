@@ -3,6 +3,8 @@
  * The Wines & Spirits catalogue (with Muratina and other Kenyan brands) lives in seed.js.
  * Product tuple: [name, category, unit, costPrice, sellingPrice, reorderLevel, reorderQuantity]
  */
+import { BEE_HONEY_CATEGORIES, BEE_HONEY_PRODUCTS } from './bee-honey.js';
+
 export const BUSINESS_CATALOGUES = {
   'mini-supermarket': {
     label: 'Mini-Supermarket / Retail Shop',
@@ -303,3 +305,11 @@ export const BUSINESS_CATALOGUES = {
 };
 
 export const BUSINESS_TYPE_KEYS = ['wines-spirits', ...Object.keys(BUSINESS_CATALOGUES)];
+
+BUSINESS_CATALOGUES['bee-honey'] = {
+  label: 'Bee Honey',
+  categories: BEE_HONEY_CATEGORIES,
+  products: BEE_HONEY_PRODUCTS.map(([name, category, unit, price]) => [
+    name, category, unit, Math.round(price * 0.6), price, 5, 10
+  ])
+};

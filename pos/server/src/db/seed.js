@@ -1,6 +1,7 @@
 import bcrypt from 'bcryptjs';
 import { DEFAULT_ROLES, DEFAULT_SETTINGS } from '../config/constants.js';
 import { BUSINESS_CATALOGUES } from './catalogs.js';
+import { getEdition } from '../config/edition.js';
 
 const CATEGORIES = [
   ['Beer', 'Lagers and pale beers', 1],
@@ -180,6 +181,8 @@ const PRODUCTS = [
 
 export function seedDatabase({ run, get, all, now }) {
   if (get('SELECT COUNT(*) AS c FROM roles')?.c > 0) return false;
+  const edition = getEdition();
+  const isBeeHoney = edition.edition === 'bee-honey';
 
   const insertRole = 'INSERT INTO roles (name, description, permissions, is_system, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)';
   for (const role of DEFAULT_ROLES) {
@@ -189,18 +192,20 @@ export function seedDatabase({ run, get, all, now }) {
   const roleIds = Object.fromEntries(all('SELECT id, name FROM roles').map(r => [r.name, r.id]));
   const mainBranch = get('SELECT id FROM branches WHERE is_main = 1');
   const insertUser = 'INSERT INTO users (username, full_name, email, phone, password_hash, role_id, branch_id, is_active, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?, ?)';
-  const users = [
-    ['admin', 'Super User', 'admin@elytepos.local', '0700000000', 'admin123', 'superuser'],
-    ['administrator', 'Branch Administrator', 'administrator@elytepos.local', '0700000004', 'administrator123', 'administrator'],
-    ['manager', 'Bar Manager', 'manager@elytepos.local', '0700000001', 'manager123', 'manager'],
-    ['cashier', 'Head Cashier', 'cashier@elytepos.local', '0700000002', 'cashier123', 'cashier'],
-    ['stockkeeper', 'Stock Keeper', 'stock@elytepos.local', '0700000003', 'stock123', 'stockkeeper']
-  ];
-  for (const [username, fullName, email, phone, password, role] of users) {
-    run(insertUser, username, fullName, email, phone, bcrypt.hashSync(password, 10), roleIds[role], mainBranch?.id ?? null, now, now);
+  const users = edition.singleAdminOnly
+    ? [[edition.adminUsername, 'Administrator', 'admin@beehoney.co.ke', '0729161741', bcrypt.hashSync(edition.adminPassword, 10), 'superuser']]
+    : [
+        ['admin', 'Super User', 'admin@elytepos.local', '0700000000', bcrypt.hashSync('admin123', 10), 'superuser'],
+        ['administrator', 'Branch Administrator', 'administrator@elytepos.local', '0700000004', bcrypt.hashSync('administrator123', 10), 'administrator'],
+        ['manager', 'Bar Manager', 'manager@elytepos.local', '0700000001', bcrypt.hashSync('manager123', 10), 'manager'],
+        ['cashier', 'Head Cashier', 'cashier@elytepos.local', '0700000002', bcrypt.hashSync('cashier123', 10), 'cashier'],
+        ['stockkeeper', 'Stock Keeper', 'stock@elytepos.local', '0700000003', bcrypt.hashSync('stock123', 10), 'stockkeeper']
+      ];
+  for (const [username, fullName, email, phone, passwordHash, role] of users) {
+    run(insertUser, username, fullName, email, phone, passwordHash, roleIds[role], mainBranch?.id ?? null, now, now);
   }
 
-  const businessType = process.env.ELYTEPOS_BUSINESS_TYPE || 'wines-spirits';
+  const businessType = isBeeHoney ? 'bee-honey' : (process.env.ELYTEPOS_BUSINESS_TYPE || 'wines-spirits');
   const catalogue = BUSINESS_CATALOGUES[businessType] || null;
   const categoryList = catalogue
     ? catalogue.categories.map((name, index) => [name, `${catalogue.label} catalogue`, index + 1])
@@ -216,7 +221,7 @@ export function seedDatabase({ run, get, all, now }) {
     for (const s of SUPPLIERS) {
       run(insertSupplier, s[0], s[1], s[2], s[3], s[4], s[5], now, now);
     }
-  } else {
+  } else if (!isBeeHoney) {
     run(insertSupplier, 'Local Supplier', '', '', '', '', `General supplier for ${catalogue.label}`, now, now);
   }
 
@@ -240,9 +245,9 @@ export function seedDatabase({ run, get, all, now }) {
   productList.forEach((p, index) => {
     const [name, category, unit, cost, price, reorderLevel, reorderQty, supplierIndex] = p;
     const isSpirit = ['Vodka', 'Gin', 'Whisky', 'Rum', 'Brandy & Cognac', 'Tequila', 'Rosé & Sparkling'].includes(category);
-    const stock = isSpirit ? 6 + (index % 4) * 3 : 24 + (index % 7) * 12;
+    const stock = isBeeHoney ? 0 : (isSpirit ? 6 + (index % 4) * 3 : 24 + (index % 7) * 12);
     const sku = `ELY-${String(index + 1).padStart(5, '0')}`;
-    const supplierId = supplierIndex === null ? supplierIds[0] : supplierIds[supplierIndex];
+    const supplierId = supplierIndex === null ? (supplierIds[0] ?? null) : (supplierIds[supplierIndex] ?? null);
     const result = run(insertProduct, sku, '', name, categoryIds[category], supplierId, unit,
       cost, price, stock, reorderLevel, reorderQty, now, now);
     const productId = Number(result.lastInsertRowid);
@@ -251,7 +256,8 @@ export function seedDatabase({ run, get, all, now }) {
   });
 
   for (const [key, value] of Object.entries(DEFAULT_SETTINGS)) {
-    run('INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?)', key, JSON.stringify(value), now);
+    const finalValue = key === 'businessName' ? edition.businessName : value;
+    run('INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?)', key, JSON.stringify(finalValue), now);
   }
   run('INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?)', 'businessType', JSON.stringify(businessType), now);
 
