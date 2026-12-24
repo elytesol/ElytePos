@@ -12,6 +12,18 @@ if (Test-Path $uninstaller) {
     Start-Process -FilePath $uninstaller -ArgumentList '/S', '/currentuser' -Wait
 }
 
+Write-Host '2b. Backing up old POS data to Desktop before deleting...'
+$dataPath = "$env:APPDATA\elytepos\data"
+if (Test-Path $dataPath) {
+    $backup = "$env:USERPROFILE\Desktop\ElytePOS-old-data-backup.zip"
+    try {
+        Compress-Archive -Path $dataPath -DestinationPath $backup -Force
+        Write-Host "   Saved backup: $backup"
+    } catch {
+        Write-Host "   Backup failed: $($_.Exception.Message)"
+    }
+}
+
 Write-Host '3. Removing leftover installation and data folders...'
 $paths = @(
     "$env:LOCALAPPDATA\Programs\ElytePOS",
