@@ -2,6 +2,7 @@ import bcrypt from 'bcryptjs';
 import { DEFAULT_ROLES, DEFAULT_SETTINGS } from '../config/constants.js';
 import { BUSINESS_CATALOGUES } from './catalogs.js';
 import { getEdition } from '../config/edition.js';
+import { BEE_HONEY_OPENING_STOCK } from './bee-honey-opening.js';
 
 const CATEGORIES = [
   ['Beer', 'Lagers and pale beers', 1],
@@ -247,7 +248,9 @@ export function seedDatabase({ run, get, all, now }) {
   productList.forEach((p, index) => {
     const [name, category, unit, cost, price, reorderLevel, reorderQty, supplierIndex] = p;
     const isSpirit = ['Vodka', 'Gin', 'Whisky', 'Rum', 'Brandy & Cognac', 'Tequila', 'Rosé & Sparkling'].includes(category);
-    const stock = isBeeHoney ? 0 : (isSpirit ? 6 + (index % 4) * 3 : 24 + (index % 7) * 12);
+    const stock = isBeeHoney
+      ? (BEE_HONEY_OPENING_STOCK[name] || 0)
+      : (isSpirit ? 6 + (index % 4) * 3 : 24 + (index % 7) * 12);
     const sku = `ELY-${String(index + 1).padStart(5, '0')}`;
     const supplierId = supplierIndex === null ? (supplierIds[0] ?? null) : (supplierIds[supplierIndex] ?? null);
     const result = run(insertProduct, sku, '', name, categoryIds[category], supplierId, unit,
