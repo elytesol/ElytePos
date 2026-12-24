@@ -175,6 +175,37 @@ CREATE TABLE IF NOT EXISTS counters (
   value INTEGER NOT NULL DEFAULT 0
 );
 
+CREATE TABLE IF NOT EXISTS shifts (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL REFERENCES users(id),
+  branch_id INTEGER REFERENCES branches(id),
+  status TEXT NOT NULL DEFAULT 'OPEN',
+  started_at TEXT NOT NULL,
+  ended_at TEXT,
+  opening_cash REAL NOT NULL DEFAULT 0,
+  closing_cash REAL,
+  opening_stock TEXT DEFAULT '[]',
+  closing_stock TEXT DEFAULT '[]',
+  notes TEXT DEFAULT '',
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS expenses (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  shift_id INTEGER REFERENCES shifts(id),
+  user_id INTEGER NOT NULL REFERENCES users(id),
+  branch_id INTEGER REFERENCES branches(id),
+  category TEXT NOT NULL DEFAULT 'General',
+  description TEXT NOT NULL DEFAULT '',
+  amount REAL NOT NULL DEFAULT 0,
+  method TEXT NOT NULL DEFAULT 'CASH',
+  reference TEXT DEFAULT '',
+  created_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_shifts_status ON shifts(status, started_at);
+CREATE INDEX IF NOT EXISTS idx_expenses_shift ON expenses(shift_id, created_at);
 CREATE INDEX IF NOT EXISTS idx_products_category ON products(category_id);
 CREATE INDEX IF NOT EXISTS idx_products_active ON products(is_active);
 CREATE INDEX IF NOT EXISTS idx_stock_movements_product ON stock_movements(product_id, created_at);

@@ -23,6 +23,9 @@ import roleRoutes from './routes/roles.js';
 import settingsRoutes from './routes/settings.js';
 import branchesRoutes from './routes/branches.js';
 import auditRoutes from './routes/audit.js';
+import shiftsRoutes from './routes/shifts.js';
+import expensesRoutes from './routes/expenses.js';
+import { getEdition } from './config/edition.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -65,6 +68,8 @@ export function createApp() {
   app.use('/api/settings', settingsRoutes);
   app.use('/api/branches', branchesRoutes);
   app.use('/api/audit', auditRoutes);
+  app.use('/api/shifts', shiftsRoutes);
+  app.use('/api/expenses', expensesRoutes);
 
   app.use('/api', (_req, res) => res.status(404).json({ success: false, message: 'Endpoint not found' }));
 

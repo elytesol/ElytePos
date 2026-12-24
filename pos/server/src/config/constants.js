@@ -26,7 +26,11 @@ export const PERMISSIONS = [
   'branches.write',
   'transfers.read',
   'transfers.write',
-  'audit.read'
+  'audit.read',
+  'shifts.read',
+  'shifts.write',
+  'expenses.read',
+  'expenses.write'
 ];
 
 const ALL = [...PERMISSIONS];
@@ -41,6 +45,8 @@ const BRANCH_OPERATIONS = [
   'customers.read', 'customers.write',
   'transfers.read', 'transfers.write',
   'branches.read',
+  'shifts.read', 'shifts.write',
+  'expenses.read', 'expenses.write',
   'settings.read', 'settings.write'
 ];
 
@@ -72,6 +78,8 @@ export const DEFAULT_ROLES = [
       'sales.read',
       'customers.read', 'customers.write',
       'branches.read',
+      'shifts.read', 'shifts.write',
+      'expenses.read', 'expenses.write',
       'settings.read'
     ],
     is_system: 1
@@ -86,6 +94,7 @@ export const DEFAULT_ROLES = [
       'reports.read',
       'transfers.read', 'transfers.write',
       'branches.read',
+      'shifts.read', 'expenses.read',
       'settings.read'
     ],
     is_system: 1

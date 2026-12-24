@@ -338,6 +338,7 @@ tbody td strong { font-weight: 650; }
 .date-inputs { display: flex; align-items: center; gap: 7px; background: #fff; border: 1px solid var(--border); border-radius: 9px; padding: 4px 7px; }
 .date-inputs svg { color: var(--muted); }
 .date-inputs input { border: 0; font-family: inherit; font-size: 12px; color: var(--text); outline: none; }
+.date-inputs .time-input { border-left: 1px solid var(--border); padding-left: 5px; width: 74px; }
 .date-arrow { color: var(--muted); font-size: 12px; }
 
 /* ---------- Modal ---------- */
@@ -354,6 +355,7 @@ tbody td strong { font-weight: 650; }
 .modal-sm { max-width: 440px; }
 .modal-md { max-width: 620px; }
 .modal-lg { max-width: 860px; }
+.modal-xl { max-width: 1140px; }
 .modal-xl { max-width: 1060px; }
 .modal-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 18px 22px; border-bottom: 1px solid var(--border); }
 .modal-header h2 { font-size: 17px; }
@@ -634,6 +636,17 @@ tbody td strong { font-weight: 650; }
 .license-ok { background: #ecfdf5; color: #047857; }
 .license-warn { background: #fffbeb; color: #92400e; }
 .license-bad { background: #fef2f2; color: #b91c1c; }
+
+.pos-shift-warning { display: inline-flex; align-items: center; gap: 6px; background: #fffbeb; color: #92400e; border: 1px solid #fde68a; border-radius: 8px; padding: 7px 10px; font-size: 12px; font-weight: 600; }
+.pos-shift-warning a { color: #b45309; text-decoration: underline; }
+
+/* ---------- Shifts & expenses ---------- */
+.tab-switcher { display: flex; flex-wrap: wrap; gap: 8px; }
+.start-shift-card { max-width: 620px; }
+.report-banner { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; padding: 12px 14px; background: var(--soft, #f8fafc); border-radius: 10px; margin-bottom: 14px; font-size: 13px; }
+.report-banner strong { font-weight: 700; }
+.shift-report .kpi-grid { margin-bottom: 14px; }
+.shift-report .card { margin-bottom: 14px; }
 
 /* ---------- Transfers ---------- */
 .transfers-layout { display: grid; grid-template-columns: minmax(440px, 0.9fr) minmax(0, 1.1fr); gap: 16px; align-items: start; }

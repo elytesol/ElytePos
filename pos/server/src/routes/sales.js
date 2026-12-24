@@ -2,9 +2,11 @@ import { Router } from 'express';
 import dayjs from 'dayjs';
 import { all, get, run, transaction, nextInvoiceNumber, syncProductStock, audit } from '../db/database.js';
 import { requireAuth, requirePermission, resolveBranch, canManageAllBranches } from '../middleware/auth.js';
-import { AppError, asyncHandler, parsePagination, money } from '../utils/http.js';
+import { AppError, asyncHandler, parsePagination, parseBoundary, money } from '../utils/http.js';
 import { getSetting, getSettings } from '../utils/settings.js';
 import { TENDER_METHODS, RECEIPT_POWERED_BY, RECEIPT_POWERED_BY_CONTACT } from '../config/constants.js';
+import { getEdition } from '../config/edition.js';
+import { activeShift } from './shifts.js';
 
 const router = Router();
 router.use(requireAuth);
@@ -46,8 +48,10 @@ router.get('/', requirePermission('sales.read'), asyncHandler(async (req, res) =
   const { page, limit, offset } = parsePagination(req.query, 50);
   const clauses = [];
   const params = [];
-  if (req.query.from) { clauses.push('s.sale_date >= ?'); params.push(dayjs(req.query.from).startOf('day').toISOString()); }
-  if (req.query.to) { clauses.push('s.sale_date <= ?'); params.push(dayjs(req.query.to).endOf('day').toISOString()); }
+  const from = parseBoundary(req.query.from, false, req.query.from_time);
+  const to = parseBoundary(req.query.to, true, req.query.to_time);
+  if (from) { clauses.push('s.sale_date >= ?'); params.push(from.toISOString()); }
+  if (to) { clauses.push('s.sale_date <= ?'); params.push(to.toISOString()); }
   if (req.query.status) { clauses.push('s.status = ?'); params.push(req.query.status); }
   if (req.query.customer_id) { clauses.push('s.customer_id = ?'); params.push(req.query.customer_id); }
   if (req.query.user_id) { clauses.push('s.user_id = ?'); params.push(req.query.user_id); }
@@ -98,6 +102,10 @@ router.post('/', requirePermission('pos.create'), asyncHandler(async (req, res) 
 
   const settings = getSettings();
   const branchId = resolveBranch(req, body.branch_id);
+  const requireShift = ['1', 'true', 'yes'].includes(String(process.env.ELYTEPOS_REQUIRE_SHIFT ?? getEdition().requireShift ?? 'false').toLowerCase());
+  if (requireShift && !activeShift(req.user.id, branchId)) {
+    throw new AppError('Start a shift before making sales', 409, 'NO_OPEN_SHIFT');
+  }
   const normalized = [];
   for (const item of items) {
     const product = get('SELECT * FROM products WHERE id = ? AND is_active = 1', item.product_id);

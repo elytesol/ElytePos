@@ -127,7 +127,7 @@ try {
 
   console.log('\nBusiness catalogues');
   const types = await call('/settings/catalogue-types');
-  check('11 business catalogues available', types.data.length === 11);
+  check('12 business catalogues available (11 + Bee Honey)', types.data.length === 12);
   const loaded = await call('/settings/catalogue', { method: 'POST', body: { businessType: 'pharmacy' } });
   check('pharmacy catalogue loaded', loaded.data.created > 15);
   const active = await call('/products?active=true&limit=5');

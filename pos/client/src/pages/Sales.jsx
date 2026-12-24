@@ -36,7 +36,7 @@ export default function Sales() {
   const load = () => {
     let active = true;
     setLoading(true);
-    api.get('/sales', { from: range.from, to: range.to, status, search, page, limit: 15 })
+    api.get('/sales', { from: range.from, to: range.to, from_time: range.from_time, to_time: range.to_time, status, search, page, limit: 15 })
       .then((res) => {
         if (!active) return;
         setData(res.data || []);

@@ -53,7 +53,7 @@ export default function BranchComparison() {
     let active = true;
     setLoading(true);
     setError('');
-    api.get('/reports/branch-comparison', { from: range.from, to: range.to })
+    api.get('/reports/branch-comparison', { from: range.from, to: range.to, from_time: range.from_time, to_time: range.to_time })
       .then((res) => { if (active) setData(res); })
       .catch((err) => { if (active) setError(err.message); })
       .finally(() => { if (active) setLoading(false); });

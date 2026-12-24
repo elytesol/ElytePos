@@ -48,7 +48,7 @@ try {
     businessType: settings.data.businessType
   });
   if (products.pagination.total !== 83) throw new Error('Unexpected product count');
-  if (users.data.length !== 1) throw new Error('Demo accounts still present');
+  if (users.data.length !== 5) throw new Error('Expected 5 role accounts');
   if (settings.data.businessName !== 'Bee Honey') throw new Error('Wrong business name');
 } finally {
   app.kill();

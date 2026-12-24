@@ -2,7 +2,7 @@ import { Router } from 'express';
 import dayjs from 'dayjs';
 import { all, get, run, transaction, syncProductStock, audit } from '../db/database.js';
 import { requireAuth, requirePermission, resolveBranch } from '../middleware/auth.js';
-import { AppError, asyncHandler, parsePagination, money } from '../utils/http.js';
+import { AppError, asyncHandler, parsePagination, parseBoundary, money } from '../utils/http.js';
 import { getStockValuation } from '../utils/valuation.js';
 
 const router = Router();
@@ -40,8 +40,10 @@ router.get('/movements', requirePermission('stock.read'), asyncHandler(async (re
   if (req.query.product_id) { clauses.push('sm.product_id = ?'); params.push(req.query.product_id); }
   if (req.query.type) { clauses.push('sm.type = ?'); params.push(req.query.type); }
   if (req.query.branch_id) { clauses.push('(sm.branch_id = ? OR sm.to_branch_id = ?)'); params.push(req.query.branch_id, req.query.branch_id); }
-  if (req.query.from) { clauses.push('sm.created_at >= ?'); params.push(dayjs(req.query.from).startOf('day').toISOString()); }
-  if (req.query.to) { clauses.push('sm.created_at <= ?'); params.push(dayjs(req.query.to).endOf('day').toISOString()); }
+  const from = parseBoundary(req.query.from, false, req.query.from_time);
+  const to = parseBoundary(req.query.to, true, req.query.to_time);
+  if (from) { clauses.push('sm.created_at >= ?'); params.push(from.toISOString()); }
+  if (to) { clauses.push('sm.created_at <= ?'); params.push(to.toISOString()); }
   if (req.query.search) {
     clauses.push('(p.name LIKE ? OR sm.reference LIKE ?)');
     const term = `%${req.query.search}%`;
@@ -115,8 +117,10 @@ router.get('/transfers', requirePermission('transfers.read'), asyncHandler(async
   const params = [];
   if (req.query.reference) { clauses.push('sm.reference = ?'); params.push(req.query.reference); }
   if (req.query.branch_id) { clauses.push('(sm.branch_id = ? OR sm.to_branch_id = ?)'); params.push(req.query.branch_id, req.query.branch_id); }
-  if (req.query.from) { clauses.push('sm.created_at >= ?'); params.push(dayjs(req.query.from).startOf('day').toISOString()); }
-  if (req.query.to) { clauses.push('sm.created_at <= ?'); params.push(dayjs(req.query.to).endOf('day').toISOString()); }
+  const from = parseBoundary(req.query.from, false, req.query.from_time);
+  const to = parseBoundary(req.query.to, true, req.query.to_time);
+  if (from) { clauses.push('sm.created_at >= ?'); params.push(from.toISOString()); }
+  if (to) { clauses.push('sm.created_at <= ?'); params.push(to.toISOString()); }
   const where = `WHERE ${clauses.join(' AND ')}`;
   const total = get(`SELECT COUNT(*) AS c FROM stock_movements sm ${where}`, ...params).c;
   const rows = all(

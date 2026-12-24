@@ -23,6 +23,7 @@ import {
   Settings as SettingsIcon,
   ShieldCheck,
   ShoppingCart,
+  Clock,
   TrendingUp,
   Truck,
   UserCog,
@@ -44,6 +45,7 @@ import Suppliers from './pages/Suppliers';
 import Customers from './pages/Customers';
 import Sales from './pages/Sales';
 import Reports from './pages/Reports';
+import Shifts from './pages/Shifts';
 import BranchComparison from './pages/BranchComparison';
 import Branches from './pages/Branches';
 import AuditLogs from './pages/AuditLogs';
@@ -58,6 +60,7 @@ const NAV_ITEMS = [
   { to: '/suppliers', label: 'Suppliers', icon: Truck, permission: 'suppliers.read' },
   { to: '/customers', label: 'Customers', icon: UsersRound, permission: 'customers.read' },
   { to: '/sales', label: 'Sales', icon: ReceiptText, permission: 'sales.read' },
+  { to: '/shifts', label: 'Shifts & expenses', icon: Clock, permission: 'shifts.read' },
   { to: '/reports', label: 'Reports', icon: BarChart3, permission: 'reports.read' },
   { to: '/branch-comparison', label: 'Branch comparison', icon: TrendingUp, permission: 'reports.read' },
   { to: '/branches', label: 'Branches', icon: Building2, permission: 'branches.read' },
@@ -238,6 +241,7 @@ export default function App() {
                   <Route path="/suppliers" element={<ProtectedRoute permission="suppliers.read"><Suppliers /></ProtectedRoute>} />
                   <Route path="/customers" element={<ProtectedRoute permission="customers.read"><Customers /></ProtectedRoute>} />
                   <Route path="/sales" element={<ProtectedRoute permission="sales.read"><Sales /></ProtectedRoute>} />
+                  <Route path="/shifts" element={<ProtectedRoute permission="shifts.read"><Shifts /></ProtectedRoute>} />
                   <Route path="/reports" element={<ProtectedRoute permission="reports.read"><Reports /></ProtectedRoute>} />
                   <Route path="/branch-comparison" element={<ProtectedRoute permission="reports.read"><BranchComparison /></ProtectedRoute>} />
                   <Route path="/branches" element={<ProtectedRoute permission="branches.read"><Branches /></ProtectedRoute>} />

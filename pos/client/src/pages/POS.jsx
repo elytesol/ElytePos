@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
 import {
   AlertTriangle,
   Banknote,
@@ -49,6 +50,21 @@ export default function POS() {
   const [amountTouched, setAmountTouched] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [receiptSaleId, setReceiptSaleId] = useState(null);
+  const [shiftWarning, setShiftWarning] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    const branchParam = typeof branchId === 'number' ? branchId : undefined;
+    api.get('/shifts/current', { branch_id: branchParam })
+      .then(res => { if (active) setShiftWarning(!res.data); })
+      .catch(() => { if (active) setShiftWarning(false); });
+    const timer = setInterval(() => {
+      api.get('/shifts/current', { branch_id: branchParam })
+        .then(res => { if (active) setShiftWarning(!res.data); })
+        .catch(() => {});
+    }, 30000);
+    return () => { active = false; clearInterval(timer); };
+  }, [branchId]);
 
   const loadProducts = useCallback(() => {
     let active = true;
@@ -240,6 +256,11 @@ export default function POS() {
           <h1>Point of Sale</h1>
           <p className="muted">Select products, build a cart and take payment.</p>
         </div>
+        {shiftWarning && (
+          <div className="pos-shift-warning">
+            <AlertTriangle size={16} /> No shift is open. <Link to="/shifts">Start a shift</Link> before selling.
+          </div>
+        )}
         <div className="pos-search">
           <Search size={18} />
           <input

@@ -41,7 +41,7 @@ function ActionIcon({ action }) {
 }
 
 export default function AuditLogs() {
-  const [filters, setFilters] = useState({ search: '', action: '', entity: '', from: '', to: '' });
+  const [filters, setFilters] = useState({ search: '', action: '', entity: '', from: '', to: '', from_time: '', to_time: '' });
   const [page, setPage] = useState(1);
   const [data, setData] = useState([]);
   const [actions, setActions] = useState([]);
@@ -100,7 +100,9 @@ export default function AuditLogs() {
             {entities.map((entity) => <option key={entity} value={entity}>{entity}</option>)}
           </select>
           <input type="date" value={filters.from} onChange={(event) => setFilter('from', event.target.value)} aria-label="From date" />
+          <input type="time" value={filters.from_time} onChange={(event) => setFilter('from_time', event.target.value)} aria-label="From time" />
           <input type="date" value={filters.to} onChange={(event) => setFilter('to', event.target.value)} aria-label="To date" />
+          <input type="time" value={filters.to_time} onChange={(event) => setFilter('to_time', event.target.value)} aria-label="To time" />
           {hasFilters && <button className="btn btn-ghost btn-sm" onClick={clearFilters}><RotateCcw size={14} /> Clear</button>}
         </div>
 

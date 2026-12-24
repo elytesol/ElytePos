@@ -85,7 +85,7 @@ export default function Reports() {
     setError('');
     const params = tab === 'valuation'
       ? { branch_id: branchFilter }
-      : { from: range.from, to: range.to, branch_id: branchFilter };
+      : { from: range.from, to: range.to, from_time: range.from_time, to_time: range.to_time, branch_id: branchFilter };
     api.get(current.endpoint, params)
       .then((res) => {
         if (!active) return;

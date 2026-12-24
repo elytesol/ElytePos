@@ -47,7 +47,7 @@ export default function Dashboard() {
   useEffect(() => {
     let active = true;
     setLoading(true);
-    api.get('/reports/dashboard', { from: range.from, to: range.to, branch_id: branchFilter })
+    api.get('/reports/dashboard', { from: range.from, to: range.to, from_time: range.from_time, to_time: range.to_time, branch_id: branchFilter })
       .then((res) => {
         if (!active) return;
         setData(res.data || null);

@@ -192,7 +192,9 @@ export function seedDatabase({ run, get, all, now }) {
   const roleIds = Object.fromEntries(all('SELECT id, name FROM roles').map(r => [r.name, r.id]));
   const mainBranch = get('SELECT id FROM branches WHERE is_main = 1');
   const insertUser = 'INSERT INTO users (username, full_name, email, phone, password_hash, role_id, branch_id, is_active, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?, ?)';
-  const users = edition.singleAdminOnly
+  const users = edition.accounts
+    ? edition.accounts.map(([username, fullName, email, phone, password, role]) => [username, fullName, email, phone, bcrypt.hashSync(password, 10), role])
+    : edition.singleAdminOnly
     ? [[edition.adminUsername, 'Administrator', 'admin@beehoney.co.ke', '0729161741', bcrypt.hashSync(edition.adminPassword, 10), 'superuser']]
     : [
         ['admin', 'Super User', 'admin@elytepos.local', '0700000000', bcrypt.hashSync('admin123', 10), 'superuser'],

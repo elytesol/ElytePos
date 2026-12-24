@@ -10,13 +10,21 @@ const edition = {
   edition: 'bee-honey',
   businessName: 'Bee Honey',
   businessType: 'bee-honey',
-  singleAdminOnly: true,
+  singleAdminOnly: false,
+  requireShift: true,
   adminUsername: 'admin',
-  adminPassword: 'BeeHoney2026'
+  adminPassword: 'BeeHoney2026',
+  accounts: [
+    ['admin', 'Super User', 'admin@beehoney.co.ke', '0729161741', 'BeeHoney2026', 'superuser'],
+    ['administrator', 'Administrator', 'administrator@beehoney.co.ke', '0729161741', 'BeeAdmin2026', 'administrator'],
+    ['manager', 'Shift Manager', 'manager@beehoney.co.ke', '', 'BeeManager2026', 'manager'],
+    ['cashier', 'Cashier', 'cashier@beehoney.co.ke', '', 'BeeCashier2026', 'cashier'],
+    ['stockkeeper', 'Stock Keeper', 'stock@beehoney.co.ke', '', 'BeeStock2026', 'stockkeeper']
+  ]
 };
 
 fs.writeFileSync(editionFile, JSON.stringify(edition, null, 2) + '\n');
-console.log('Building Bee Honey edition with only the transcribed stock list and a single admin account.');
+console.log('Building Bee Honey edition with the transcribed stock list, shifts, expenses and role accounts.');
 try {
   execSync('npm.cmd run dist', { cwd: root, stdio: 'inherit', shell: true });
 } finally {

@@ -120,7 +120,21 @@ To generate the Windows icon after changing branding, run `python build/make-ico
 | cashier | cashier123 | Till |
 | stockkeeper | stock123 | Stock and transfers |
 
+**Bee Honey edition** (`npm run dist:bee-honey`) uses only the 83 products transcribed from `us/`, business name **Bee Honey**, shift-based sales, and these accounts:
+
+| Username | Password | Role |
+| --- | --- | --- |
+| admin | BeeHoney2026 | Superuser |
+| administrator | BeeAdmin2026 | Administrator |
+| manager | BeeManager2026 | Shift Manager |
+| cashier | BeeCashier2026 | Cashier |
+| stockkeeper | BeeStock2026 | Stock Keeper |
+
 **Change all default passwords before going live.**
+
+### Shifts, expenses and time-based queries
+
+Every cashier starts a shift (capturing the stock available at that moment), records cash/M-Pesa expenses, and ends the shift to generate a report with total collections, expenses, net collection and stock as at shift ending. Date filters on dashboards, reports, sales, stock movements, transfers and audit logs accept time (`from_time`, `to_time` or ISO datetimes) in addition to dates.
 
 ## Support
 

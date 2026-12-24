@@ -1,8 +1,7 @@
 import { Router } from 'express';
-import dayjs from 'dayjs';
 import { all, get } from '../db/database.js';
 import { requireAuth, requirePermission } from '../middleware/auth.js';
-import { asyncHandler, parsePagination } from '../utils/http.js';
+import { asyncHandler, parsePagination, parseBoundary } from '../utils/http.js';
 
 const router = Router();
 router.use(requireAuth, requirePermission('audit.read'));
@@ -14,8 +13,10 @@ router.get('/', asyncHandler(async (req, res) => {
   if (req.query.user_id) { clauses.push('user_id = ?'); params.push(req.query.user_id); }
   if (req.query.action) { clauses.push('action = ?'); params.push(req.query.action); }
   if (req.query.entity) { clauses.push('entity = ?'); params.push(req.query.entity); }
-  if (req.query.from) { clauses.push('created_at >= ?'); params.push(dayjs(req.query.from).startOf('day').toISOString()); }
-  if (req.query.to) { clauses.push('created_at <= ?'); params.push(dayjs(req.query.to).endOf('day').toISOString()); }
+  const from = parseBoundary(req.query.from, false, req.query.from_time);
+  const to = parseBoundary(req.query.to, true, req.query.to_time);
+  if (from) { clauses.push('created_at >= ?'); params.push(from.toISOString()); }
+  if (to) { clauses.push('created_at <= ?'); params.push(to.toISOString()); }
   if (req.query.search) {
     clauses.push('(username LIKE ? OR action LIKE ? OR entity LIKE ? OR entity_id LIKE ? OR details LIKE ?)');
     const term = `%${req.query.search}%`;
