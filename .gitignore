@@ -6,6 +6,8 @@ data/
 .DS_Store
 pos/release/
 pos/data/
+us/New folder/
+pos/server/src/config/edition.json
 public/downloads/
 backups/
 *.zip
