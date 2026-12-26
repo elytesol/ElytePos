@@ -12,7 +12,8 @@ const router = Router();
 router.use(requireAuth);
 
 const SALE_SELECT = `
-  SELECT s.*, u.username AS cashier, u.full_name AS cashier_name, c.name AS customer_name, c.phone AS customer_phone,
+  SELECT s.*, s.is_credit, s.amount_paid, s.credit_balance, s.payment_status, s.credit_note,
+         u.username AS cashier, u.full_name AS cashier_name, c.name AS customer_name, c.phone AS customer_phone,
          b.name AS branch_name,
          (SELECT GROUP_CONCAT(method, ', ') FROM sale_payments sp WHERE sp.sale_id = s.id) AS payment_methods,
          (SELECT COALESCE(SUM(amount), 0) FROM sale_payments sp WHERE sp.sale_id = s.id) AS amount_tendered
@@ -40,6 +41,7 @@ function loadSale(id) {
     ...sale,
     items: all('SELECT * FROM sale_items WHERE sale_id = ? ORDER BY id', id),
     payments: all('SELECT * FROM sale_payments WHERE sale_id = ? ORDER BY id', id),
+    credit_payments: all('SELECT * FROM credit_payments WHERE sale_id = ? ORDER BY id', id),
     change: money((sale.amount_tendered || 0) - sale.total)
   };
 }
@@ -55,6 +57,8 @@ router.get('/', requirePermission('sales.read'), asyncHandler(async (req, res) =
   if (req.query.status) { clauses.push('s.status = ?'); params.push(req.query.status); }
   if (req.query.customer_id) { clauses.push('s.customer_id = ?'); params.push(req.query.customer_id); }
   if (req.query.user_id) { clauses.push('s.user_id = ?'); params.push(req.query.user_id); }
+  if (req.query.credit === 'true' || req.query.credit === '1') { clauses.push('s.is_credit = 1'); }
+  if (req.query.payment_status) { clauses.push('s.payment_status = ?'); params.push(req.query.payment_status); }
   const branchId = req.query.branch_id || (canManageAllBranches(req) ? null : req.auth.branchId);
   if (branchId && branchId !== 'all') { clauses.push('s.branch_id = ?'); params.push(branchId); }
   if (req.query.search) {
@@ -90,8 +94,10 @@ router.post('/', requirePermission('pos.create'), asyncHandler(async (req, res) 
   const items = body.items;
   if (!Array.isArray(items) || items.length === 0) throw new AppError('Add at least one item to the sale', 400, 'VALIDATION');
 
+  const isCredit = body.is_credit === true || body.is_credit === 'true' || body.credit === true;
   const payments = body.payments || [];
-  if (!Array.isArray(payments) || payments.length === 0) throw new AppError('At least one payment is required', 400, 'VALIDATION');
+  if (!Array.isArray(payments)) throw new AppError('Invalid payments', 400, 'VALIDATION');
+  if (!isCredit && payments.length === 0) throw new AppError('At least one payment is required', 400, 'VALIDATION');
   for (const payment of payments) {
     if (!TENDER_METHODS.includes(payment.method)) throw new AppError(`Invalid payment method: ${payment.method}`, 400, 'VALIDATION');
     if (!(Number(payment.amount) > 0)) throw new AppError('Payment amounts must be greater than zero', 400, 'VALIDATION');
@@ -102,7 +108,7 @@ router.post('/', requirePermission('pos.create'), asyncHandler(async (req, res) 
 
   const settings = getSettings();
   const branchId = resolveBranch(req, body.branch_id);
-  const requireShift = ['1', 'true', 'yes'].includes(String(process.env.ELYTEPOS_REQUIRE_SHIFT ?? getEdition().requireShift ?? 'false').toLowerCase());
+  const requireShift = ['1', 'true', 'yes'].includes(String(settings.requireShift ?? process.env.ELYTEPOS_REQUIRE_SHIFT ?? getEdition().requireShift ?? 'false').toLowerCase());
   if (requireShift && !activeShift(req.user.id, branchId)) {
     throw new AppError('Start a shift before making sales', 409, 'NO_OPEN_SHIFT');
   }
@@ -131,8 +137,12 @@ router.post('/', requirePermission('pos.create'), asyncHandler(async (req, res) 
   const total = money(taxable + tax);
   const profit = money(normalized.reduce((sum, item) => sum + (item.unitPrice - item.product.cost_price) * item.quantity, 0) - discount);
 
-  const tendered = payments.reduce((sum, p) => sum + Number(p.amount), 0);
-  if (tendered + 0.005 < total) throw new AppError(`Payment is short by ${money(total - tendered)}`, 400, 'INSUFFICIENT_PAYMENT');
+  const tendered = money(payments.reduce((sum, p) => sum + Number(p.amount), 0));
+  if (!isCredit && tendered + 0.005 < total) throw new AppError(`Payment is short by ${money(total - tendered)}`, 400, 'INSUFFICIENT_PAYMENT');
+  if (isCredit && tendered > total + 0.005) throw new AppError('Amount paid cannot exceed the sale total', 400, 'VALIDATION');
+  const amountPaid = isCredit ? tendered : total;
+  const creditBalance = isCredit ? money(Math.max(0, total - amountPaid)) : 0;
+  const paymentStatus = !isCredit ? 'PAID' : (creditBalance <= 0 ? 'PAID' : (amountPaid > 0 ? 'PARTIAL' : 'UNPAID'));
 
   if (body.customer_id) {
     const customer = get('SELECT id FROM customers WHERE id = ?', body.customer_id);
@@ -143,9 +153,11 @@ router.post('/', requirePermission('pos.create'), asyncHandler(async (req, res) 
     const now = new Date().toISOString();
     const invoiceNo = nextInvoiceNumber(settings.invoicePrefix || 'POS');
     const result = run(
-      `INSERT INTO sales (invoice_no, customer_id, user_id, branch_id, subtotal, discount, tax, total, profit, status, notes, sale_date, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'COMPLETED', ?, ?, ?, ?)`,
+      `INSERT INTO sales (invoice_no, customer_id, user_id, branch_id, subtotal, discount, tax, total, profit, status,
+        is_credit, amount_paid, credit_balance, payment_status, credit_note, notes, sale_date, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'COMPLETED', ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       invoiceNo, body.customer_id || null, req.user.id, branchId, subtotal, discount, tax, total, profit,
+      isCredit ? 1 : 0, amountPaid, creditBalance, paymentStatus, body.credit_note || '',
       body.notes || '', now, now, now
     );
     const id = Number(result.lastInsertRowid);
@@ -173,8 +185,40 @@ router.post('/', requirePermission('pos.create'), asyncHandler(async (req, res) 
     return id;
   });
 
-  audit(req.user, 'SALE', 'sales', saleId, `${normalized.length} items, ${money(tendered)} tendered`);
-  res.status(201).json({ success: true, message: 'Sale completed', data: loadSale(saleId) });
+  audit(req.user, isCredit ? 'CREDIT_SALE' : 'SALE', 'sales', saleId,
+    `${normalized.length} items, ${money(amountPaid)} paid${isCredit ? `, ${money(creditBalance)} on credit` : ''}`);
+  res.status(201).json({ success: true, message: isCredit ? 'Credit sale recorded' : 'Sale completed', data: loadSale(saleId) });
+
+}));
+
+router.post('/:id/credit-payment', requirePermission('sales.read'), asyncHandler(async (req, res) => {
+  const sale = loadSale(req.params.id);
+  if (!sale) throw new AppError('Sale not found', 404, 'NOT_FOUND');
+  if (!sale.is_credit) throw new AppError('This sale is not a credit sale', 400, 'NOT_CREDIT');
+  if (sale.payment_status === 'PAID') throw new AppError('This credit sale is already fully paid', 409, 'ALREADY_PAID');
+  const amount = money(Number(req.body?.amount));
+  const method = req.body?.method || 'CASH';
+  const reference = String(req.body?.reference || '').trim();
+  if (!(amount > 0)) throw new AppError('Payment amount must be greater than zero', 400, 'VALIDATION');
+  if (!TENDER_METHODS.includes(method)) throw new AppError('Invalid payment method', 400, 'VALIDATION');
+  if (method === 'MPESA' && !reference) throw new AppError('M-Pesa payments require a reference', 400, 'VALIDATION');
+  const outstanding = money(Number(sale.credit_balance || 0));
+  if (amount > outstanding + 0.005) throw new AppError(`Amount exceeds outstanding balance of KSh ${outstanding.toFixed(2)}`, 400, 'OVERPAYMENT');
+
+  const now = new Date().toISOString();
+  const result = transaction(() => {
+    const inserted = run(
+      'INSERT INTO credit_payments (sale_id, amount, method, reference, user_id, created_at) VALUES (?, ?, ?, ?, ?, ?)',
+      sale.id, amount, method, reference, req.user.id, now
+    );
+    const amountPaid = money(Number(sale.amount_paid || 0) + amount);
+    const balance = money(Math.max(0, outstanding - amount));
+    run(`UPDATE sales SET amount_paid = ?, credit_balance = ?, payment_status = ?, updated_at = ? WHERE id = ?`,
+      amountPaid, balance, balance <= 0 ? 'PAID' : 'PARTIAL', now, sale.id);
+    return Number(inserted.lastInsertRowid);
+  });
+  audit(req.user, 'CREDIT_PAYMENT', 'sales', sale.id, `${amount} via ${method}${reference ? ` (${reference})` : ''}`);
+  res.status(201).json({ success: true, message: 'Credit payment recorded', data: { payment_id: result, sale: loadSale(sale.id) } });
 }));
 
 function reverseSale(sale, status, action, reason) {
@@ -248,6 +292,7 @@ router.get('/:id/receipt', requirePermission('sales.read'), asyncHandler(async (
       ${sale.discount ? `<div>Discount: <span style="float:right">-${fmt(sale.discount)}</span></div>` : ''}
       ${sale.tax ? `<div>${escapeHtml(settings.taxLabel || 'Tax')}: <span style="float:right">${fmt(sale.tax)}</span></div>` : ''}
       <div class="total">TOTAL: <span style="float:right">${fmt(sale.total)}</span></div><div class="line"></div>${pays}
+      ${sale.is_credit ? `<div><b>CREDIT SALE</b> — Paid: ${fmt(sale.amount_paid || 0)} · Balance due: <b>${fmt(sale.credit_balance || 0)}</b></div><div class="line"></div>` : ''}
       ${sale.change > 0 ? `<div>Change: <span style="float:right">${fmt(sale.change)}</span></div>` : ''}
       <div class="line"></div>
       ${settings.receiptFooter ? `<div class="center small">${escapeHtml(settings.receiptFooter)}</div>` : ''}

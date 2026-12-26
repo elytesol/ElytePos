@@ -122,6 +122,7 @@ export const DEFAULT_SETTINGS = {
   timeFormat: '24h',
   allowNegativeStock: false,
   autoPrintReceipt: false,
+  requireShift: false,
   invoicePrefix: 'POS'
 };
 

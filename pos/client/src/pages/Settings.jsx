@@ -18,6 +18,7 @@ const toForm = (settings) => ({
   lowStockThreshold: String(settings.lowStockThreshold ?? 10),
   allowNegativeStock: Boolean(settings.allowNegativeStock),
   autoPrint: Boolean(settings.autoPrintReceipt),
+  requireShift: Boolean(settings.requireShift),
   invoicePrefix: settings.invoicePrefix || 'POS'
 });
 
@@ -93,7 +94,8 @@ export default function Settings() {
       allowNegativeStock: form.allowNegativeStock,
       invoicePrefix: form.invoicePrefix,
       // The UI calls it "autoPrint"; the backend stores it as autoPrintReceipt.
-      autoPrintReceipt: form.autoPrint
+      autoPrintReceipt: form.autoPrint,
+      requireShift: form.requireShift
     };
     setSaving(true);
     try {
@@ -166,6 +168,7 @@ export default function Settings() {
             <div className="field field-full">
               <label className="check-inline"><input type="checkbox" checked={form.autoPrint} onChange={(event) => setField('autoPrint', event.target.checked)} /> Auto-print receipt after a sale</label>
               <label className="check-inline"><input type="checkbox" checked={form.allowNegativeStock} onChange={(event) => setField('allowNegativeStock', event.target.checked)} /> Allow negative stock</label>
+              <label className="check-inline"><input type="checkbox" checked={form.requireShift} onChange={(event) => setField('requireShift', event.target.checked)} /> Mandatory shifts (block sales &amp; expenses until a shift is started)</label>
             </div>
           </div>
         </div>

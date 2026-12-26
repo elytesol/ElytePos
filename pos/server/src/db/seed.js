@@ -261,10 +261,14 @@ export function seedDatabase({ run, get, all, now }) {
   });
 
   for (const [key, value] of Object.entries(DEFAULT_SETTINGS)) {
-    const finalValue = key === 'businessName' ? edition.businessName : value;
+    const finalValue = key === 'businessName' ? edition.businessName
+      : key === 'requireShift' ? Boolean(edition.requireShift || isBeeHoney) : value;
     run('INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?)', key, JSON.stringify(finalValue), now);
   }
   run('INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?)', 'businessType', JSON.stringify(businessType), now);
+  run(`INSERT INTO settings (key, value, updated_at) VALUES ('requireShift', ?, ?)
+       ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`,
+    JSON.stringify(Boolean(edition.requireShift || isBeeHoney)), now);
 
   run('INSERT INTO audit_log (user_id, username, action, entity, entity_id, details, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
     1, 'admin', 'SYSTEM', 'SETUP', 'database', 'Initial seed data loaded', now);

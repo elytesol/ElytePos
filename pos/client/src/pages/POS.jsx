@@ -51,20 +51,19 @@ export default function POS() {
   const [submitting, setSubmitting] = useState(false);
   const [receiptSaleId, setReceiptSaleId] = useState(null);
   const [shiftWarning, setShiftWarning] = useState(false);
+  const [creditSale, setCreditSale] = useState(false);
+  const [creditNote, setCreditNote] = useState('');
 
   useEffect(() => {
     let active = true;
     const branchParam = typeof branchId === 'number' ? branchId : undefined;
-    api.get('/shifts/current', { branch_id: branchParam })
-      .then(res => { if (active) setShiftWarning(!res.data); })
+    const checkShift = () => api.get('/shifts/current', { branch_id: branchParam })
+      .then(res => { if (active) setShiftWarning(Boolean(settings?.requireShift) && !res.data); })
       .catch(() => { if (active) setShiftWarning(false); });
-    const timer = setInterval(() => {
-      api.get('/shifts/current', { branch_id: branchParam })
-        .then(res => { if (active) setShiftWarning(!res.data); })
-        .catch(() => {});
-    }, 30000);
+    checkShift();
+    const timer = setInterval(checkShift, 30000);
     return () => { active = false; clearInterval(timer); };
-  }, [branchId]);
+  }, [branchId, settings?.requireShift]);
 
   const loadProducts = useCallback(() => {
     let active = true;
@@ -84,6 +83,8 @@ export default function POS() {
   useEffect(() => {
     api.get('/categories').then((res) => setCategories(res.data || [])).catch(() => {});
   }, []);
+
+  const sellable = useMemo(() => products.filter((product) => !product.track_stock || Number(product.stock_quantity) > 0), [products]);
 
   const totals = useMemo(() => {
     const gross = cart.reduce((sum, item) => sum + Number(item.product.selling_price) * item.quantity, 0);
@@ -184,6 +185,8 @@ export default function POS() {
     }
     setPayments([{ method: 'CASH', amount: totals.total.toFixed(2), reference: '' }]);
     setAmountTouched(false);
+    setCreditSale(false);
+    setCreditNote('');
     setTenderOpen(true);
   };
 
@@ -195,18 +198,23 @@ export default function POS() {
   };
 
   const submitSale = async () => {
-    for (const payment of payments) {
-      if (!(Number(payment.amount) > 0)) {
-        toast.error('Every payment needs an amount greater than zero');
-        return;
-      }
+    const activePayments = payments.filter((payment) => Number(payment.amount) > 0);
+    for (const payment of activePayments) {
       if (payment.method === 'MPESA' && !String(payment.reference || '').trim()) {
         toast.error('M-Pesa payments require a reference number');
         return;
       }
     }
-    if (tendered + 0.005 < totals.total) {
+    if (!creditSale && activePayments.length === 0) {
+      toast.error('Enter a payment or choose sale on credit');
+      return;
+    }
+    if (!creditSale && tendered + 0.005 < totals.total) {
       toast.error(`Payment is short by ${formatMoney(round2(totals.total - tendered))}`);
+      return;
+    }
+    if (creditSale && tendered > totals.total + 0.005) {
+      toast.error('Amount paid cannot exceed the sale total');
       return;
     }
     for (const item of cart) {
@@ -225,11 +233,13 @@ export default function POS() {
           unit_price: item.product.selling_price,
           discount: Number(item.discount) || 0
         })),
-        payments: payments.map((payment) => ({
+        payments: activePayments.map((payment) => ({
           method: payment.method,
           amount: Number(payment.amount),
           reference: payment.method === 'MPESA' ? String(payment.reference || '').trim() : ''
         })),
+        is_credit: creditSale,
+        credit_note: creditSale ? creditNote : '',
         customer_id: customer?.id || null,
         discount: totals.discount,
         notes: ''
@@ -297,13 +307,14 @@ export default function POS() {
 
           {loadingProducts ? (
             <div className="panel-loading"><Spinner label="Loading products…" /></div>
-          ) : products.length === 0 ? (
-            <div className="card"><EmptyState icon={ScanLine} title="No products found" description="Try another search or category." /></div>
+          ) : sellable.length === 0 ? (
+            <div className="card"><EmptyState icon={ScanLine} title="No products in stock" description="All products are out of stock or none match your filters." /></div>
           ) : (
             <div className="product-grid">
-              {products.map((product) => {
-                const outOfStock = Boolean(product.track_stock) && Number(product.stock_quantity) <= 0;
+              {sellable.map((product) => {
+                const quantity = Number(product.stock_quantity) || 0;
                 const inCart = cart.find((item) => item.product.id === product.id)?.quantity || 0;
+                const outOfStock = product.track_stock && quantity <= 0;
                 return (
                   <button
                     key={product.id}
@@ -314,13 +325,13 @@ export default function POS() {
                   >
                     <div className="product-card-top">
                       <span className="product-card-icon"><Package size={22} /></span>
-                      <StockBadge quantity={product.stock_quantity} reorderLevel={product.reorder_level} trackStock={product.track_stock} />
+                      <StockBadge quantity={quantity} reorderLevel={product.reorder_level} trackStock={product.track_stock} />
                     </div>
                     <strong>{product.name}</strong>
                     <small>{product.sku}{product.unit ? ` · ${product.unit}` : ''}</small>
                     <div className="product-card-bottom">
                       <span className="product-price">{formatMoney(product.selling_price)}</span>
-                      {inCart > 0 && <span className="cart-count">{inCart} in cart</span>}
+                      <span className="product-stock">{quantity} {product.unit} · cost {formatMoney(product.cost_price)} · value {formatMoney(quantity * Number(product.cost_price))}</span>
                     </div>
                   </button>
                 );
@@ -462,7 +473,21 @@ export default function POS() {
           </button>
           {payments.length === 1 && !amountTouched && <span className="muted">Amount filled automatically — edit to split payment.</span>}
         </div>
-        {tendered + 0.005 < totals.total && (
+        <div className="credit-toggle">
+          <label className="check-inline">
+            <input type="checkbox" checked={creditSale} onChange={(e) => setCreditSale(e.target.checked)} />
+            <strong>Sale on credit</strong> — record part or no payment now, collect later
+          </label>
+          {creditSale && (
+            <>
+              <div className="form-grid">
+                <label className="field field-full"><span>Credit note / who owes</span><input value={creditNote} onChange={(e) => setCreditNote(e.target.value)} placeholder="Optional note" /></label>
+              </div>
+              <div className="credit-balance">Balance due now: <strong>{formatMoney(round2(Math.max(0, totals.total - tendered)))}</strong></div>
+            </>
+          )}
+        </div>
+        {!creditSale && tendered + 0.005 < totals.total && (
           <div className="form-error"><AlertTriangle size={16} /> Short by {formatMoney(round2(totals.total - tendered))}</div>
         )}
       </Modal>

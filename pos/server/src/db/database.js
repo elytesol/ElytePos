@@ -53,7 +53,12 @@ function migrate() {
     ['users', 'branch_id', 'INTEGER REFERENCES branches(id)'],
     ['sales', 'branch_id', 'INTEGER REFERENCES branches(id)'],
     ['stock_movements', 'branch_id', 'INTEGER REFERENCES branches(id)'],
-    ['stock_movements', 'to_branch_id', 'INTEGER REFERENCES branches(id)']
+    ['stock_movements', 'to_branch_id', 'INTEGER REFERENCES branches(id)'],
+    ['sales', 'is_credit', 'INTEGER NOT NULL DEFAULT 0'],
+    ['sales', 'amount_paid', 'REAL NOT NULL DEFAULT 0'],
+    ['sales', 'credit_balance', 'REAL NOT NULL DEFAULT 0'],
+    ['sales', 'payment_status', "TEXT NOT NULL DEFAULT 'PAID'"],
+    ['sales', 'credit_note', "TEXT NOT NULL DEFAULT ''"]
   ];
   for (const [table, column, definition] of newColumns) {
     if (!columnExists(table, column)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`);

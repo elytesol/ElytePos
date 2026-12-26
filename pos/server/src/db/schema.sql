@@ -204,7 +204,18 @@ CREATE TABLE IF NOT EXISTS expenses (
   created_at TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS credit_payments (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  sale_id INTEGER NOT NULL REFERENCES sales(id) ON DELETE CASCADE,
+  amount REAL NOT NULL,
+  method TEXT NOT NULL DEFAULT 'CASH',
+  reference TEXT DEFAULT '',
+  user_id INTEGER REFERENCES users(id),
+  created_at TEXT NOT NULL
+);
+
 CREATE INDEX IF NOT EXISTS idx_shifts_status ON shifts(status, started_at);
+CREATE INDEX IF NOT EXISTS idx_credit_payments_sale ON credit_payments(sale_id);
 CREATE INDEX IF NOT EXISTS idx_expenses_shift ON expenses(shift_id, created_at);
 CREATE INDEX IF NOT EXISTS idx_products_category ON products(category_id);
 CREATE INDEX IF NOT EXISTS idx_products_active ON products(is_active);

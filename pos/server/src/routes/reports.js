@@ -344,6 +344,67 @@ router.get('/cashier-performance', asyncHandler(async (req, res) => {
   res.json({ success: true, period: { from: range.fromLabel, to: range.toLabel }, data: rows });
 }));
 
+router.get('/credits', asyncHandler(async (req, res) => {
+  const range = dateRange(req.query);
+  const branch = branchWhere(req);
+  const from = range.from;
+  const to = range.to;
+
+  const rows = all(
+    `SELECT s.user_id, u.full_name, u.username,
+            COUNT(*) AS credit_sales,
+            COALESCE(SUM(s.total),0) AS credit_total,
+            COALESCE(SUM(s.amount_paid),0) AS collected,
+            COALESCE(SUM(s.credit_balance),0) AS outstanding,
+            COALESCE(SUM(CASE WHEN s.payment_status = 'PAID' THEN 1 ELSE 0 END),0) AS settled_sales,
+            COALESCE(SUM(CASE WHEN s.payment_status != 'PAID' THEN 1 ELSE 0 END),0) AS open_sales
+     FROM sales s JOIN users u ON u.id = s.user_id
+     WHERE s.is_credit = 1 AND s.status = 'COMPLETED' AND s.sale_date >= ? AND s.sale_date <= ?${branch.sql}
+     GROUP BY s.user_id ORDER BY outstanding DESC, credit_total DESC`,
+    from, to, ...branch.params
+  ).map(row => ({
+    ...row,
+    credit_total: money(row.credit_total),
+    collected: money(row.collected),
+    outstanding: money(row.outstanding)
+  }));
+
+  const sales = all(
+    `SELECT s.id, s.invoice_no, s.sale_date, s.total, s.amount_paid, s.credit_balance, s.payment_status,
+            s.credit_note, u.full_name AS offered_by, c.name AS customer_name, c.phone AS customer_phone,
+            b.name AS branch_name
+     FROM sales s
+     JOIN users u ON u.id = s.user_id
+     LEFT JOIN customers c ON c.id = s.customer_id
+     LEFT JOIN branches b ON b.id = s.branch_id
+     WHERE s.is_credit = 1 AND s.status = 'COMPLETED' AND s.sale_date >= ? AND s.sale_date <= ?${branch.sql}
+     ORDER BY s.sale_date DESC`,
+    from, to, ...branch.params
+  );
+
+  const payments = all(
+    `SELECT cp.*, s.invoice_no, u.full_name AS recorded_by, s.user_id AS offered_by_user_id
+     FROM credit_payments cp JOIN sales s ON s.id = cp.sale_id LEFT JOIN users u ON u.id = cp.user_id
+     WHERE s.status = 'COMPLETED' AND s.sale_date >= ? AND s.sale_date <= ?${branch.sql}
+     ORDER BY cp.created_at DESC`,
+    from, to, ...branch.params
+  );
+
+  res.json({
+    success: true,
+    period: { from: range.fromLabel, to: range.toLabel },
+    users: rows,
+    sales,
+    payments,
+    totals: {
+      credit_sales: sales.length,
+      credit_total: money(rows.reduce((sum, r) => sum + r.credit_total, 0)),
+      collected: money(rows.reduce((sum, r) => sum + r.collected, 0)),
+      outstanding: money(rows.reduce((sum, r) => sum + r.outstanding, 0))
+    }
+  });
+}));
+
 router.get('/stock-valuation', asyncHandler(async (req, res) => {
   const branchId = req.query.branch_id && req.query.branch_id !== 'all' ? req.query.branch_id : null;
   res.json({ success: true, data: getStockValuation(branchId) });

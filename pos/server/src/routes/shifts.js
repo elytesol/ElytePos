@@ -173,6 +173,50 @@ router.get('/:id/report', requirePermission('shifts.read'), asyncHandler(async (
   res.json({ success: true, data: buildReport(shift) });
 }));
 
+router.get('/:id/report/download', requirePermission('shifts.read'), asyncHandler(async (req, res) => {
+  const shift = get('SELECT * FROM shifts WHERE id = ?', req.params.id);
+  if (!shift) throw new AppError('Shift not found', 404, 'NOT_FOUND');
+  if (!canManageAllBranches(req) && (shift.user_id !== req.user.id || shift.branch_id !== req.auth.branchId)) {
+    throw new AppError('You can only download your own shift report', 403, 'FORBIDDEN');
+  }
+  const report = buildReport(shift);
+  const rows = report.stock.closing.filter(row => {
+    const qty = Number(row.quantity) || 0;
+    const opening = Number(row.opening_quantity || 0);
+    const sold = Number(row.sold_quantity || 0);
+    const movements = (row.other_movements || []).reduce((sum, m) => sum + Number(m.quantity || 0), 0);
+    const affected = opening > 0 || sold > 0 || movements !== 0 || (row.other_movements || []).length > 0;
+    return qty > 0 && affected;
+  });
+  const cell = value => {
+    const text = value === undefined || value === null ? '' : String(value);
+    return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+  };
+  const lines = [
+    ['Product','SKU','Unit','Opening stock','Sold','Other movements','Closing stock','Cost price','Selling price','Closing cost value','Closing retail value'].join(','),
+  ];
+  rows.forEach(row => {
+    const movementsNet = (row.other_movements || []).reduce((sum, m) => sum + Number(m.quantity || 0), 0);
+    const qty = Number(row.quantity || 0);
+    lines.push([
+      cell(row.name), cell(row.sku), cell(row.unit),
+      Number(row.opening_quantity || 0),
+      Number(row.sold_quantity || 0),
+      movementsNet,
+      qty,
+      money(row.cost_price || 0),
+      money(row.selling_price || 0),
+      money(qty * (row.cost_price || 0)),
+      money(qty * (row.selling_price || 0))
+    ].join(','));
+  });
+  const csv = '\uFEFF' + lines.join('\r\n') + '\r\n';
+  const stamp = dayjs(shift.ended_at || shift.started_at).format('YYYYMMDD-HHmm');
+  res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+  res.setHeader('Content-Disposition', `attachment; filename="shift-${shift.id}-${stamp}.csv"`);
+  res.send(csv);
+}));
+
 router.post('/start', requirePermission('shifts.write'), asyncHandler(async (req, res) => {
   const branchId = resolveBranch(req, req.body?.branch_id) || req.auth.branchId;
   const existing = activeShift(req.user.id, branchId);

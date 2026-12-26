@@ -32,6 +32,27 @@ export default function Sales() {
   const [detailLoading, setDetailLoading] = useState(false);
   const [receiptId, setReceiptId] = useState(null);
   const [action, setAction] = useState(null); // { type: 'void' | 'refund', sale }
+  const [creditTarget, setCreditTarget] = useState(null);
+  const [creditForm, setCreditForm] = useState({ amount: '', method: 'CASH', reference: '' });
+  const [creditSaving, setCreditSaving] = useState(false);
+
+  const openCreditPayment = (sale) => {
+    setCreditTarget(sale);
+    setCreditForm({ amount: String(sale.credit_balance || 0), method: 'CASH', reference: '' });
+  };
+
+  const submitCreditPayment = async () => {
+    setCreditSaving(true);
+    try {
+      const res = await api.post(`/sales/${creditTarget.id}/credit-payment`, {
+        amount: Number(creditForm.amount), method: creditForm.method, reference: creditForm.reference
+      });
+      toast.success(res.message || 'Credit payment recorded');
+      setCreditTarget(null);
+      load();
+    } catch (err) { toast.error(err.message); }
+    finally { setCreditSaving(false); }
+  };
 
   const load = () => {
     let active = true;
@@ -120,9 +141,18 @@ export default function Sales() {
                       <td>{sale.payment_methods || '—'}</td>
                       <td><strong>{formatMoney(sale.total)}</strong></td>
                       <td className="text-emerald">{formatMoney(sale.profit)}</td>
-                      <td><StatusBadge status={sale.status} /></td>
+                      <td>
+                        {sale.is_credit ? (
+                          <span className={`badge ${sale.payment_status === 'PAID' ? 'badge-success' : 'badge-warning'}`}>
+                            Credit · {formatMoney(sale.credit_balance || 0)} due
+                          </span>
+                        ) : <StatusBadge status={sale.status} />}
+                      </td>
                       <td className="text-right">
                         <div className="row-actions">
+                          {sale.is_credit && sale.payment_status !== 'PAID' && (
+                            <button className="btn btn-sm btn-primary" onClick={() => openCreditPayment(sale)}>Pay credit</button>
+                          )}
                           <button className="btn btn-icon" title="View details" onClick={() => openDetail(sale)}><Eye size={16} /></button>
                           <button className="btn btn-icon" title="Print receipt" onClick={() => setReceiptId(sale.id)}><Printer size={16} /></button>
                           {has('sales.void') && sale.status === 'COMPLETED' && (
@@ -202,6 +232,12 @@ export default function Sales() {
               <div><span>Tendered</span><strong>{formatMoney(detail.amount_tendered)}</strong></div>
               <div><span>Change</span><strong>{formatMoney(detail.change)}</strong></div>
               <div className="cart-total-row"><span>Total</span><strong>{formatMoney(detail.total)}</strong></div>
+              {detail.is_credit && (
+                <>
+                  <div><span>Credit paid so far</span><strong>{formatMoney(detail.amount_paid || 0)}</strong></div>
+                  <div className="cart-total-row"><span>Balance due</span><strong className="text-danger">{formatMoney(detail.credit_balance || 0)}</strong></div>
+                </>
+              )}
               <div><span><Banknote size={14} /> Profit</span><strong className="text-emerald">{formatMoney(detail.profit)}</strong></div>
             </div>
           </>
@@ -219,6 +255,30 @@ export default function Sales() {
         onCancel={() => setAction(null)}
         onConfirm={performAction}
       />
+
+      <Modal
+        open={Boolean(creditTarget)}
+        onClose={() => setCreditTarget(null)}
+        title="Record credit payment"
+        subtitle={`${creditTarget?.invoice_no || ''} · Balance due ${formatMoney(creditTarget?.credit_balance || 0)}`}
+        size="md"
+        footer={
+          <>
+            <button className="btn btn-ghost" onClick={() => setCreditTarget(null)}>Cancel</button>
+            <button className="btn btn-primary" disabled={creditSaving} onClick={submitCreditPayment}>{creditSaving ? 'Saving…' : 'Record payment'}</button>
+          </>
+        }
+      >
+        <div className="form-grid">
+          <label className="field"><span>Amount (KSh) *</span><input type="number" min="0.01" step="0.01" value={creditForm.amount} onChange={(e) => setCreditForm(f => ({ ...f, amount: e.target.value }))} /></label>
+          <label className="field"><span>Method</span>
+            <select value={creditForm.method} onChange={(e) => setCreditForm(f => ({ ...f, method: e.target.value }))}>
+              <option value="CASH">Cash</option><option value="MPESA">M-Pesa</option><option value="BANK">Bank</option><option value="OTHER">Other</option>
+            </select>
+          </label>
+          <label className="field field-full"><span>M-Pesa reference</span><input value={creditForm.reference} onChange={(e) => setCreditForm(f => ({ ...f, reference: e.target.value }))} placeholder="Required for M-Pesa" /></label>
+        </div>
+      </Modal>
 
       {receiptId && <SaleReceipt saleId={receiptId} onClose={() => setReceiptId(null)} autoPrint />}
     </div>

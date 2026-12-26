@@ -3,6 +3,8 @@ import { all, get, run, audit } from '../db/database.js';
 import { requireAuth, requirePermission, canManageAllBranches } from '../middleware/auth.js';
 import { AppError, asyncHandler, parsePagination, parseBoundary, money } from '../utils/http.js';
 import { activeShift } from './shifts.js';
+import { getSettings } from '../utils/settings.js';
+import { getEdition } from '../config/edition.js';
 
 const router = Router();
 router.use(requireAuth);
@@ -56,10 +58,12 @@ router.post('/', requirePermission('expenses.write'), asyncHandler(async (req, r
   if (!METHODS.includes(method)) throw new AppError('Invalid payment method', 400, 'VALIDATION');
   if (method === 'MPESA' && !String(reference || '').trim()) throw new AppError('M-Pesa expenses require a reference number', 400, 'VALIDATION');
 
+  const settings = getSettings();
+  const requireShift = ['1', 'true', 'yes'].includes(String(settings.requireShift ?? process.env.ELYTEPOS_REQUIRE_SHIFT ?? getEdition().requireShift ?? 'false').toLowerCase());
   const shift = shift_id
     ? get("SELECT * FROM shifts WHERE id = ? AND status = 'OPEN'", shift_id)
     : activeShift(req.user.id, req.auth.branchId);
-  if (!shift) throw new AppError('Start a shift before recording expenses', 409, 'NO_OPEN_SHIFT');
+  if (requireShift && !shift) throw new AppError('Start a shift before recording expenses', 409, 'NO_OPEN_SHIFT');
   if (!canManageAllBranches(req) && shift.user_id !== req.user.id) {
     throw new AppError('You can only record expenses on your own shift', 403, 'FORBIDDEN');
   }

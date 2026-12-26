@@ -4,6 +4,7 @@ import {
   ArrowDownCircle,
   ArrowUpCircle,
   Clock,
+  Download,
   FileText,
   Play,
   Plus,
@@ -12,7 +13,7 @@ import {
   Trash2,
   Wallet
 } from 'lucide-react';
-import { api, formatDateTime, formatMoney } from '../api';
+import { api, formatDateTime, formatMoney, getToken } from '../api';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../components/Toast';
 import { useBranch } from '../context/BranchContext';
@@ -30,14 +31,29 @@ const TABS = [
   { key: 'reports', label: 'Shift reports', icon: FileText }
 ];
 
+function affectedRows(rows) {
+  return rows.filter(row => {
+    const qty = Number(row.quantity) || 0;
+    const opening = Number(row.opening_quantity || 0);
+    const sold = Number(row.sold_quantity || 0);
+    const movements = (row.other_movements || []).reduce((sum, m) => sum + Number(m.quantity || 0), 0);
+    const affected = opening > 0 || sold > 0 || movements !== 0 || (row.other_movements || []).length > 0;
+    return qty > 0 && affected;
+  });
+}
+
 function ReportView({ report }) {
   if (!report) return null;
   const { shift, collections, expenses, netCollection, stock } = report;
+  const rows = affectedRows(stock.closing);
   return (
     <div className="shift-report">
       <div className="report-banner">
         <div><strong>{shift.cashier_name || shift.cashier?.full_name || shift.cashier?.username}</strong> · {shift.branch_name || 'Branch'}</div>
         <div>Started {formatDateTime(shift.started_at)} · {shift.ended_at ? `Ended ${formatDateTime(shift.ended_at)}` : 'Still open'} · {shift.duration_minutes} min</div>
+        <button className="btn btn-secondary btn-sm" onClick={() => downloadReport(report)}>
+          <Download size={16} /> Download CSV
+        </button>
       </div>
 
       <div className="kpi-grid">
@@ -75,13 +91,13 @@ function ReportView({ report }) {
 
       <div className="card">
         <div className="card-header">
-          <div><h3>Stock as at shift ending</h3><p className="muted">Opening {stock.openingSummary.units} units · Closing {stock.closingSummary.units} units · Retail value {formatMoney(stock.closingSummary.retailValue)}</p></div>
+          <div><h3>Stock as at shift ending</h3><p className="muted">Opening {stock.openingSummary.units} units · Closing {stock.closingSummary.units} units · Retail value {formatMoney(stock.closingSummary.retailValue)} · {rows.length} product{s === 1 ? '' : 's'} with stock affected</p></div>
         </div>
         <div className="table-wrap" style={{ maxHeight: 380, overflow: 'auto' }}>
           <table className="compact-table">
             <thead><tr><th>Product</th><th>Opening stock</th><th>Sold</th><th>Other movements</th><th>Closing stock</th><th>Retail value</th></tr></thead>
             <tbody>
-              {stock.closing.map(row => {
+              {rows.length ? rows.map(row => {
                 const other = (row.other_movements || []).reduce((sum, m) => sum + Number(m.quantity), 0);
                 return (
                   <tr key={row.id}>
@@ -93,13 +109,32 @@ function ReportView({ report }) {
                     <td>{formatMoney(row.quantity * row.selling_price)}</td>
                   </tr>
                 );
-              })}
+              }) : <tr><td colSpan={6} className="muted">No affected stock with a positive balance</td></tr>}
             </tbody>
           </table>
         </div>
       </div>
     </div>
   );
+}
+
+function downloadReport(report) {
+  fetch(`/api/shifts/${report.shift.id}/report/download`, {
+    headers: { Authorization: `Bearer ${getToken()}` }
+  })
+    .then(async (response) => {
+      if (!response.ok) throw new Error('Download failed');
+      const blob = await response.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `shift-${report.shift.id}-report.csv`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    })
+    .catch((err) => toast.error(err.message));
 }
 
 export default function Shifts() {
