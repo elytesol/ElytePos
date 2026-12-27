@@ -35,7 +35,8 @@ export function createApp() {
   const app = express();
   app.disable('x-powered-by');
   app.use(helmet({ contentSecurityPolicy: false, crossOriginResourcePolicy: false }));
-  app.use(cors());
+  // Same-origin only: the desktop app and web client call /api on the same host.
+  app.use(cors({ origin: false }));
   app.use(compression());
   app.use(express.json({ limit: '2mb' }));
   app.use(express.urlencoded({ extended: true }));

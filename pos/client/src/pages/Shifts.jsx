@@ -51,9 +51,14 @@ function ReportView({ report }) {
       <div className="report-banner">
         <div><strong>{shift.cashier_name || shift.cashier?.full_name || shift.cashier?.username}</strong> · {shift.branch_name || 'Branch'}</div>
         <div>Started {formatDateTime(shift.started_at)} · {shift.ended_at ? `Ended ${formatDateTime(shift.ended_at)}` : 'Still open'} · {shift.duration_minutes} min</div>
-        <button className="btn btn-secondary btn-sm" onClick={() => downloadReport(report)}>
-          <Download size={16} /> Download CSV
-        </button>
+        <div className="row-actions">
+          <button className="btn btn-secondary btn-sm" onClick={() => downloadReport(report)}>
+            <Download size={16} /> CSV
+          </button>
+          <button className="btn btn-primary btn-sm" onClick={() => downloadPdf(report)}>
+            <FileText size={16} /> PDF
+          </button>
+        </div>
       </div>
 
       <div className="kpi-grid">
@@ -91,7 +96,7 @@ function ReportView({ report }) {
 
       <div className="card">
         <div className="card-header">
-          <div><h3>Stock as at shift ending</h3><p className="muted">Opening {stock.openingSummary.units} units · Closing {stock.closingSummary.units} units · Retail value {formatMoney(stock.closingSummary.retailValue)} · {rows.length} product{s === 1 ? '' : 's'} with stock affected</p></div>
+          <div><h3>Stock as at shift ending</h3><p className="muted">Opening {stock.openingSummary.units} units · Closing {stock.closingSummary.units} units · Retail value {formatMoney(stock.closingSummary.retailValue)} · {rows.length} product{rows.length === 1 ? '' : 's'} with stock affected</p></div>
         </div>
         <div className="table-wrap" style={{ maxHeight: 380, overflow: 'auto' }}>
           <table className="compact-table">
@@ -135,6 +140,73 @@ function downloadReport(report) {
       URL.revokeObjectURL(url);
     })
     .catch((err) => toast.error(err.message));
+}
+
+function buildReportHtml(report) {
+  const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const moneyHtml = v => esc(formatMoney(v));
+  const { shift, collections, expenses, netCollection, stock } = report;
+  const rows = affectedRows(stock.closing);
+  const stockRows = rows.map(row => {
+    const other = (row.other_movements || []).reduce((sum, m) => sum + Number(m.quantity || 0), 0);
+    return `<tr><td><b>${esc(row.name)}</b><br><small>${esc(row.sku || '')}</small></td>
+      <td>${row.opening_quantity}</td><td>-${row.sold_quantity}</td><td>${other ? (other > 0 ? `+${other}` : other) : '—'}</td>
+      <td><b>${row.quantity}</b></td><td>${moneyHtml(row.quantity * row.selling_price)}</td></tr>`;
+  }).join('');
+  const expenseRows = expenses.items.map(e => `<tr><td>${esc(formatDateTime(e.created_at))}</td><td>${esc(e.category)}</td><td>${esc(e.description || '')}</td><td>${esc(e.method)}</td><td>${moneyHtml(e.amount)}</td></tr>`).join('');
+
+  return `<!doctype html><html><head><meta charset="utf-8"><title>Shift report ${esc(shift.invoice_no || shift.id)}</title>
+  <style>
+    body{font-family:Arial,sans-serif;color:#111;font-size:11px;margin:28px}
+    h1{font-size:19px;margin:0 0 4px}h2{font-size:13px;margin:18px 0 8px;border-bottom:1px solid #ccc;padding-bottom:4px}
+    .meta{color:#555;margin-bottom:14px}
+    .kpis{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px}
+    .kpi{border:1px solid #ddd;border-radius:6px;padding:8px 12px;min-width:130px}
+    .kpi span{display:block;color:#666;font-size:9px;text-transform:uppercase}
+    .kpi strong{font-size:14px}
+    table{width:100%;border-collapse:collapse;font-size:10px}th,td{border:1px solid #ddd;padding:5px 6px;text-align:left}
+    th{background:#f3f4f6}td:nth-child(n+2){text-align:right}
+    .foot{margin-top:18px;color:#666;font-size:9px}
+  </style></head><body>
+  <h1>Bee Honey — Shift report #${shift.id}</h1>
+  <div class="meta">${esc(shift.cashier_name || shift.cashier?.full_name || shift.cashier?.username || '')} · ${esc(shift.branch_name || 'Main Branch')}<br>
+  Started ${esc(formatDateTime(shift.started_at))} · ${shift.ended_at ? `Ended ${esc(formatDateTime(shift.ended_at))}` : 'Still open'} · ${shift.duration_minutes} min</div>
+  <div class="kpis">
+    <div class="kpi"><span>Total collection</span><strong>${moneyHtml(collections.revenue)}</strong></div>
+    <div class="kpi"><span>Cash</span><strong>${moneyHtml(collections.cash)}</strong></div>
+    <div class="kpi"><span>M-Pesa</span><strong>${moneyHtml(collections.mpesa)}</strong></div>
+    <div class="kpi"><span>Expenses</span><strong>${moneyHtml(expenses.total)}</strong></div>
+    <div class="kpi"><span>Net collection</span><strong>${moneyHtml(netCollection)}</strong></div>
+  </div>
+  <h2>Expenses</h2>
+  <table><thead><tr><th>Date &amp; time</th><th>Category</th><th>Description</th><th>Method</th><th>Amount</th></tr></thead>
+  <tbody>${expenseRows || '<tr><td colspan="5">No expenses</td></tr>'}</tbody></table>
+  <h2>Stock as at shift ending (affected products with positive balance)</h2>
+  <table><thead><tr><th>Product</th><th>Opening</th><th>Sold</th><th>Other</th><th>Closing</th><th>Retail value</th></tr></thead>
+  <tbody>${stockRows || '<tr><td colspan="6">No affected stock with a positive balance</td></tr>'}</tbody></table>
+  <div class="foot">Generated ${esc(formatDateTime(new Date().toISOString()))} · ElytePOS by Elytesol Limited · elytesol.com · 0729161741</div>
+  </body></html>`;
+}
+
+function downloadPdf(report) {
+  const html = buildReportHtml(report);
+  const name = `shift-${report.shift.id}-report.pdf`;
+  if (window.elyteposDesktop?.savePdf) {
+    window.elyteposDesktop.savePdf(html, name)
+      .then(res => {
+        if (res?.cancelled) return;
+        if (res?.error) toast.error(res.error);
+        else toast.success(`Saved ${res?.path || name}`);
+      })
+      .catch(err => toast.error(err.message || 'PDF export failed'));
+    return;
+  }
+  // Fallback for browser access: open a printable report window.
+  const win = window.open('', '_blank');
+  if (!win) { toast.error('Allow pop-ups to print the PDF'); return; }
+  win.document.write(html);
+  win.document.close();
+  setTimeout(() => win.print(), 300);
 }
 
 export default function Shifts() {

@@ -1,4 +1,8 @@
 import express from 'express';
+import { rateLimit } from 'express-rate-limit';
+
+const authLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 20, standardHeaders: true, legacyHeaders: false,
+  message: { success: false, message: 'Too many attempts. Please try again later.', code: 'RATE_LIMITED' } });
 import {
   getDb, clientToApi, findClientByEmail,
 } from '../db.js';
@@ -13,7 +17,7 @@ function validEmail(email) {
   return typeof email === 'string' && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
 }
 
-router.post('/auth/register', asyncHandler(async (req, res) => {
+router.post('/auth/register', authLimiter, asyncHandler(async (req, res) => {
   const { name, email, phone, password, company } = req.body || {};
   if (!name || !email || !phone || !password) {
     return sendError(res, 400, 'VALIDATION_ERROR', 'name, email, phone and password are required');
@@ -35,7 +39,7 @@ router.post('/auth/register', asyncHandler(async (req, res) => {
   return res.status(201).json({ success: true, token, client, data: { token, client }, message: 'Account created' });
 }));
 
-router.post('/auth/login', asyncHandler(async (req, res) => {
+router.post('/auth/login', authLimiter, asyncHandler(async (req, res) => {
   const { email, password } = req.body || {};
   if (!email || !password) return sendError(res, 400, 'VALIDATION_ERROR', 'email and password are required');
   const row = findClientByEmail(email);

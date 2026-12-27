@@ -1,4 +1,8 @@
 import express from 'express';
+import { rateLimit } from 'express-rate-limit';
+
+const checkoutLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 30, standardHeaders: true, legacyHeaders: false,
+  message: { success: false, message: 'Too many checkout attempts. Please try again later.', code: 'RATE_LIMITED' } });
 import {
   getDb, findPlanById, findClientById, findOrderById, orderToApi, getHostedAccount,
 } from '../db.js';
@@ -20,7 +24,7 @@ function optionalAuth(req, res, next) {
   next();
 }
 
-router.post('/checkout/stk', optionalAuth, asyncHandler(async (req, res) => {
+router.post('/checkout/stk', checkoutLimiter, optionalAuth, asyncHandler(async (req, res) => {
   const {
     plan_id, business_type, platform, duration_months, phone, name, email, company,
   } = req.body || {};

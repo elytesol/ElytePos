@@ -1,8 +1,22 @@
 import jwt from 'jsonwebtoken';
-import { get } from '../db/database.js';
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import { get, ROOT } from '../db/database.js';
 import { AppError } from '../utils/http.js';
 
-const SECRET = process.env.ELYTEPOS_JWT_SECRET || 'elytepos-local-secret-change-this-in-production';
+function loadSecret() {
+  if (process.env.ELYTEPOS_JWT_SECRET) return process.env.ELYTEPOS_JWT_SECRET;
+  const dir = process.env.ELYTEPOS_DATA_DIR || path.join(ROOT, 'data');
+  fs.mkdirSync(dir, { recursive: true });
+  const file = path.join(dir, '.jwt-secret');
+  if (!fs.existsSync(file)) {
+    fs.writeFileSync(file, crypto.randomBytes(48).toString('hex'), { mode: 0o600 });
+  }
+  return fs.readFileSync(file, 'utf8').trim();
+}
+
+const SECRET = loadSecret();
 const TOKEN_TTL = process.env.ELYTEPOS_TOKEN_TTL || '12h';
 
 export function findUserByUsername(username) {

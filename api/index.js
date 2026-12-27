@@ -28,7 +28,7 @@ export function createApp() {
   const app = express();
   app.disable('x-powered-by');
   app.use(helmet({ contentSecurityPolicy: false }));
-  app.use(cors());
+  app.use(cors({ origin: false }));
   app.use(express.json({ limit: '1mb' }));
 
   // Serve the built SPA (if present) and its static assets.

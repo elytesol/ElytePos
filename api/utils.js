@@ -2,9 +2,21 @@ import 'dotenv/config';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
-/** Secret used to sign JWTs. Override in production via JWT_SECRET. */
-export const JWT_SECRET = process.env.JWT_SECRET || 'elytepos-dev-secret-change-me';
+/** Secret used to sign JWTs. Override in production via JWT_SECRET; otherwise generated and persisted locally. */
+function loadJwtSecret() {
+  if (process.env.JWT_SECRET) return process.env.JWT_SECRET;
+  const dirName = path.dirname(fileURLToPath(import.meta.url));
+  const dir = process.env.WEBSITE_DATA_DIR || path.resolve(dirName, '..', 'data');
+  fs.mkdirSync(dir, { recursive: true });
+  const file = path.join(dir, '.jwt-secret');
+  if (!fs.existsSync(file)) fs.writeFileSync(file, crypto.randomBytes(48).toString('hex'), { mode: 0o600 });
+  return fs.readFileSync(file, 'utf8').trim();
+}
+export const JWT_SECRET = loadJwtSecret();
 
 /** Current time as an ISO-8601 string. */
 export function nowIso() {
@@ -51,7 +63,7 @@ export function generateToken(client) {
   return jwt.sign(
     { id: client.id, role: client.role, email: client.email },
     JWT_SECRET,
-    { expiresIn: '30d' }
+    { expiresIn: '7d' }
   );
 }
 
@@ -64,13 +76,16 @@ export function verifyToken(token) {
 }
 
 /** Express middleware: require a valid Bearer token. */
-export function authMiddleware(req, res, next) {
+export async function authMiddleware(req, res, next) {
   const header = req.headers.authorization || '';
   const match = /^Bearer\s+(.+)$/i.exec(header);
   if (!match) return sendError(res, 401, 'UNAUTHORIZED', 'Authentication required');
   const payload = verifyToken(match[1].trim());
   if (!payload) return sendError(res, 401, 'INVALID_TOKEN', 'Invalid or expired token');
-  req.auth = { id: payload.id, role: payload.role, email: payload.email };
+  const { getDb } = await import('./db.js');
+  const row = getDb().prepare('SELECT id, role, email FROM clients WHERE id = ?').get(payload.id);
+  if (!row) return sendError(res, 401, 'INVALID_TOKEN', 'Account no longer exists');
+  req.auth = { id: row.id, role: row.role, email: row.email };
   next();
 }
 

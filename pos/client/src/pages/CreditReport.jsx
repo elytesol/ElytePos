@@ -2,7 +2,9 @@ import { useCallback, useEffect, useState } from 'react';
 import dayjs from 'dayjs';
 import { CreditCard, Download, Wallet } from 'lucide-react';
 import { api, formatDateTime, formatMoney } from '../api';
+import { useAuth } from '../context/AuthContext';
 import { useBranch } from '../context/BranchContext';
+import Modal from '../components/Modal';
 import { useToast } from '../components/Toast';
 import DateRangePicker, { rangeForPreset } from '../components/DateRangePicker';
 import EmptyState from '../components/EmptyState';
@@ -11,7 +13,11 @@ import Spinner from '../components/Spinner';
 
 export default function CreditReport() {
   const toast = useToast();
+  const { has } = useAuth();
   const { branchId } = useBranch();
+  const [payTarget, setPayTarget] = useState(null);
+  const [payForm, setPayForm] = useState({ amount: '', method: 'CASH', reference: '' });
+  const [paySaving, setPaySaving] = useState(false);
   const [range, setRange] = useState(() => rangeForPreset('30d'));
   const [report, setReport] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -107,7 +113,15 @@ export default function CreditReport() {
                       <td>{formatMoney(s.total)}</td>
                       <td className="text-emerald">{formatMoney(s.amount_paid || 0)}</td>
                       <td className="text-danger"><strong>{formatMoney(s.credit_balance || 0)}</strong></td>
-                      <td><span className={`badge ${s.payment_status === 'PAID' ? 'badge-success' : 'badge-warning'}`}>{s.payment_status}</span></td>
+                      <td>
+                        <span className={`badge ${s.payment_status === 'PAID' ? 'badge-success' : 'badge-warning'}`}>{s.payment_status}</span>
+                        {s.payment_status !== 'PAID' && has('sales.read') && (
+                          <button className="btn btn-sm btn-primary" style={{ marginLeft: 8 }} onClick={() => {
+                            setPayTarget(s);
+                            setPayForm({ amount: String(s.credit_balance || 0), method: 'CASH', reference: '' });
+                          }}>Pay credit</button>
+                        )}
+                      </td>
                     </tr>
                   ))}
                 </tbody>
@@ -137,6 +151,41 @@ export default function CreditReport() {
           </div>
         </>
       )}
+
+      <Modal
+        open={Boolean(payTarget)}
+        onClose={() => setPayTarget(null)}
+        title="Record credit payment"
+        subtitle={`${payTarget?.invoice_no || ''} · Balance ${formatMoney(payTarget?.credit_balance || 0)}`}
+        size="md"
+        footer={
+          <>
+            <button className="btn btn-ghost" onClick={() => setPayTarget(null)}>Cancel</button>
+            <button className="btn btn-primary" disabled={paySaving} onClick={async () => {
+              setPaySaving(true);
+              try {
+                const res = await api.post(`/sales/${payTarget.id}/credit-payment`, {
+                  amount: Number(payForm.amount), method: payForm.method, reference: payForm.reference
+                });
+                toast.success(res.message || 'Credit payment recorded');
+                setPayTarget(null);
+                load();
+              } catch (err) { toast.error(err.message); }
+              finally { setPaySaving(false); }
+            }}>{paySaving ? 'Saving…' : 'Record payment'}</button>
+          </>
+        }
+      >
+        <div className="form-grid">
+          <label className="field"><span>Amount (KSh) *</span><input type="number" min="0.01" step="0.01" value={payForm.amount} onChange={e => setPayForm(f => ({ ...f, amount: e.target.value }))} /></label>
+          <label className="field"><span>Method</span>
+            <select value={payForm.method} onChange={e => setPayForm(f => ({ ...f, method: e.target.value }))}>
+              <option value="CASH">Cash</option><option value="MPESA">M-Pesa</option><option value="BANK">Bank</option><option value="OTHER">Other</option>
+            </select>
+          </label>
+          <label className="field field-full"><span>M-Pesa reference</span><input value={payForm.reference} onChange={e => setPayForm(f => ({ ...f, reference: e.target.value }))} placeholder="Required for M-Pesa" /></label>
+        </div>
+      </Modal>
     </div>
   );
 }

@@ -1,4 +1,5 @@
 import { app, BrowserWindow, Menu, dialog, shell, ipcMain } from 'electron';
+import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -125,6 +126,27 @@ ipcMain.handle('app:info', () => ({
 
 ipcMain.handle('app:print', () => {
   mainWindow?.webContents.print({ printBackground: true });
+});
+
+ipcMain.handle('app:save-pdf', async (_event, html, defaultName = 'shift-report.pdf') => {
+  let win = null;
+  try {
+    win = new BrowserWindow({ show: false, webPreferences: { sandbox: true, contextIsolation: true } });
+    await win.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(String(html || '')));
+    const pdf = await win.webContents.printToPDF({ printBackground: true, pageSize: 'A4', margins: { top: 0.4, bottom: 0.4, left: 0.4, right: 0.4 } });
+    const result = await dialog.showSaveDialog(mainWindow, {
+      title: 'Save shift report PDF',
+      defaultPath: path.join(app.getPath('documents'), defaultName),
+      filters: [{ name: 'PDF', extensions: ['pdf'] }]
+    });
+    if (result.canceled || !result.filePath) return { cancelled: true };
+    fs.writeFileSync(result.filePath, pdf);
+    return { path: result.filePath };
+  } catch (error) {
+    return { error: error.message };
+  } finally {
+    if (win) win.destroy();
+  }
 });
 
 app.on('before-quit', () => {
