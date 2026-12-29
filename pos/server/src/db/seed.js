@@ -248,9 +248,10 @@ export function seedDatabase({ run, get, all, now }) {
   productList.forEach((p, index) => {
     const [name, category, unit, cost, price, reorderLevel, reorderQty, supplierIndex] = p;
     const isSpirit = ['Vodka', 'Gin', 'Whisky', 'Rum', 'Brandy & Cognac', 'Tequila', 'Rosé & Sparkling'].includes(category);
-    const stock = isBeeHoney
+    const zeroStock = edition.openingStockZero || ['1', 'true', 'yes'].includes(String(process.env.ELYTEPOS_ZERO_STOCK || '').toLowerCase());
+    const stock = zeroStock ? 0 : (isBeeHoney
       ? (BEE_HONEY_OPENING_STOCK[name] || 0)
-      : (isSpirit ? 6 + (index % 4) * 3 : 24 + (index % 7) * 12);
+      : (isSpirit ? 6 + (index % 4) * 3 : 24 + (index % 7) * 12));
     const sku = `ELY-${String(index + 1).padStart(5, '0')}`;
     const supplierId = supplierIndex === null ? (supplierIds[0] ?? null) : (supplierIds[supplierIndex] ?? null);
     const result = run(insertProduct, sku, '', name, categoryIds[category], supplierId, unit,
