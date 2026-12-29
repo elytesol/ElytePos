@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { seedDatabase } from './seed.js';
-import { PERMISSIONS } from '../config/constants.js';
+import { PERMISSIONS, DEFAULT_ROLES, DEFAULT_SETTINGS } from '../config/constants.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '../../..');
@@ -90,6 +90,24 @@ function migrate() {
            VALUES ('administrator', ?, ?, 1, ?, ?)`,
         'Manages user accounts and operations from the main branch, across all branches.',
         JSON.stringify(PERMISSIONS), now, now);
+    }
+  }
+
+  // Merge any newly introduced permissions/settings into existing roles & settings
+  if (!isFresh) {
+    for (const role of DEFAULT_ROLES) {
+      const existing = get('SELECT id, permissions FROM roles WHERE name = ?', role.name);
+      if (!existing) continue;
+      let held = [];
+      try { held = JSON.parse(existing.permissions || '[]'); } catch { held = []; }
+      const merged = [...new Set([...held, ...role.permissions])];
+      if (merged.length !== held.length) {
+        run('UPDATE roles SET permissions = ?, updated_at = ? WHERE id = ?', JSON.stringify(merged), now, existing.id);
+      }
+    }
+    for (const [key, value] of Object.entries(DEFAULT_SETTINGS)) {
+      run('INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?) ON CONFLICT(key) DO NOTHING',
+        key, JSON.stringify(value), now);
     }
   }
 
