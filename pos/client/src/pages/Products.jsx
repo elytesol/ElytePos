@@ -15,10 +15,24 @@ import ImportOpeningStock from '../components/ImportOpeningStock';
 const EMPTY_FORM = {
   sku: '', barcode: '', name: '', category_id: '', supplier_id: '', unit: 'pcs',
   cost_price: '0', selling_price: '0', stock_quantity: '0', reorder_level: '0',
-  reorder_quantity: '0', track_stock: true, is_active: true, description: ''
+  reorder_quantity: '0', track_stock: true, is_active: true, description: '',
+  image_url: '', is_portioned: false, portions: []
 };
 
 const NUMERIC_FIELDS = ['cost_price', 'selling_price', 'stock_quantity', 'reorder_level', 'reorder_quantity'];
+
+function parsePortions(value) {
+  let parsed = value;
+  if (typeof parsed === 'string') {
+    try { parsed = JSON.parse(parsed); } catch { return []; }
+  }
+  if (!Array.isArray(parsed)) return [];
+  return parsed.slice(0, 10).map((portion) => ({
+    name: String(portion?.name ?? ''),
+    multiplier: String(portion?.multiplier ?? 1),
+    price: portion?.price !== undefined && portion?.price !== null ? String(portion.price) : ''
+  }));
+}
 
 export default function Products() {
   const toast = useToast();
@@ -84,9 +98,35 @@ export default function Products() {
       selling_price: String(product.selling_price ?? 0), stock_quantity: String(product.stock_quantity ?? 0),
       reorder_level: String(product.reorder_level ?? 0), reorder_quantity: String(product.reorder_quantity ?? 0),
       track_stock: Boolean(product.track_stock), is_active: Boolean(product.is_active),
-      description: product.description || ''
+      description: product.description || '',
+      image_url: product.image_url || '',
+      is_portioned: Boolean(product.is_portioned),
+      portions: parsePortions(product.portions)
     });
     setModalOpen(true);
+  };
+
+  const updatePortion = (index, field, value) => {
+    setForm((current) => ({
+      ...current,
+      portions: current.portions.map((portion, position) => (
+        position === index ? { ...portion, [field]: value } : portion
+      ))
+    }));
+  };
+
+  const addPortion = () => {
+    setForm((current) => ({
+      ...current,
+      portions: [...current.portions, { name: '', multiplier: '1', price: '' }]
+    }));
+  };
+
+  const removePortion = (index) => {
+    setForm((current) => ({
+      ...current,
+      portions: current.portions.filter((_, position) => position !== index)
+    }));
   };
 
   const save = async () => {
@@ -98,6 +138,27 @@ export default function Products() {
     NUMERIC_FIELDS.forEach((field) => { payload[field] = Number(form[field]) || 0; });
     payload.category_id = form.category_id ? Number(form.category_id) : null;
     payload.supplier_id = form.supplier_id ? Number(form.supplier_id) : null;
+    payload.image_url = String(form.image_url || '').trim();
+    if (form.is_portioned) {
+      const portions = form.portions.map((portion) => {
+        const out = { name: String(portion.name || '').trim(), multiplier: Number(portion.multiplier) };
+        if (portion.price !== '' && portion.price !== null && portion.price !== undefined) {
+          out.price = Number(portion.price);
+        }
+        return out;
+      });
+      if (portions.length === 0 || portions.length > 10) {
+        toast.error('Add between 1 and 10 portion options');
+        return;
+      }
+      if (portions.some((portion) => !portion.name || !(portion.multiplier > 0) || (portion.price !== undefined && !(portion.price >= 0)))) {
+        toast.error('Each portion needs a name, a positive multiplier, and an optional non-negative price');
+        return;
+      }
+      payload.portions = portions;
+    } else {
+      payload.portions = [];
+    }
     setSaving(true);
     try {
       if (editing) {
@@ -230,6 +291,54 @@ export default function Products() {
             <label className="check-inline"><input type="checkbox" checked={form.is_active} onChange={(event) => setField('is_active', event.target.checked)} /> Active</label>
           </div>
           <label className="field field-full"><span>Description</span><textarea rows={2} value={form.description} onChange={(event) => setField('description', event.target.value)} /></label>
+          <label className="field field-full">
+            <span>Product image URL</span>
+            <input value={form.image_url} onChange={(event) => setField('image_url', event.target.value)} placeholder="https://example.com/dish.jpg or /images/dish.jpg" />
+            <small className="muted">Optional. Displayed on POS product cards; a placeholder is shown when blank or unavailable.</small>
+          </label>
+        </div>
+
+        <div className="portion-section permission-group">
+          <div className="portion-header">
+            <label className="check-inline">
+              <input type="checkbox" checked={form.is_portioned} onChange={(event) => setField('is_portioned', event.target.checked)} />
+              <strong>Enable portioning</strong> — let cashiers pick a portion size at the till
+            </label>
+            {form.is_portioned && form.portions.length < 10 && (
+              <button type="button" className="btn btn-secondary btn-sm" onClick={addPortion}><Plus size={14} /> Add portion</button>
+            )}
+          </div>
+          {form.is_portioned && (
+            <div className="portion-rows">
+              {form.portions.length === 0 && <p className="muted">No portion options yet. Add one, e.g. Half (0.5) and Full (1).</p>}
+              {form.portions.map((portion, index) => {
+                const hasOverride = portion.price !== '' && portion.price !== null && portion.price !== undefined;
+                const computed = hasOverride
+                  ? Number(portion.price)
+                  : (Number(form.selling_price) || 0) * (Number(portion.multiplier) || 0);
+                return (
+                  <div className="form-grid portion-row" key={index}>
+                    <label className="field">
+                      <span>Portion name</span>
+                      <input value={portion.name} placeholder="e.g. Half" onChange={(event) => updatePortion(index, 'name', event.target.value)} />
+                    </label>
+                    <label className="field">
+                      <span>Multiplier</span>
+                      <input type="number" min="0.01" step="0.1" value={portion.multiplier} onChange={(event) => updatePortion(index, 'multiplier', event.target.value)} />
+                      <small className="muted">Calculated: {formatMoney(computed)}</small>
+                    </label>
+                    <label className="field">
+                      <span>Price override (optional)</span>
+                      <input type="number" min="0" step="0.01" value={portion.price} placeholder="Auto from multiplier" onChange={(event) => updatePortion(index, 'price', event.target.value)} />
+                    </label>
+                    <div className="portion-remove">
+                      <button type="button" className="btn btn-icon danger-icon" onClick={() => removePortion(index)} aria-label={`Remove portion ${index + 1}`}><Trash2 size={16} /></button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </div>
       </Modal>
 

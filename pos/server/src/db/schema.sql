@@ -77,6 +77,9 @@ CREATE TABLE IF NOT EXISTS products (
   track_stock INTEGER NOT NULL DEFAULT 1,
   is_active INTEGER NOT NULL DEFAULT 1,
   description TEXT DEFAULT '',
+  image_url TEXT NOT NULL DEFAULT '',
+  is_portioned INTEGER NOT NULL DEFAULT 0,
+  portions TEXT NOT NULL DEFAULT '[]',
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL
 );
@@ -125,6 +128,9 @@ CREATE TABLE IF NOT EXISTS sales (
   profit REAL NOT NULL DEFAULT 0,
   status TEXT NOT NULL DEFAULT 'COMPLETED',
   notes TEXT DEFAULT '',
+  mpesa_checkout_id TEXT DEFAULT '',
+  mpesa_receipt TEXT DEFAULT '',
+  mpesa_status TEXT NOT NULL DEFAULT 'NONE',
   sale_date TEXT NOT NULL,
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL
@@ -214,6 +220,64 @@ CREATE TABLE IF NOT EXISTS credit_payments (
   created_at TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS store_settings (
+  id INTEGER PRIMARY KEY,
+  logo_url TEXT NOT NULL DEFAULT '',
+  business_name TEXT NOT NULL DEFAULT '',
+  tagline TEXT NOT NULL DEFAULT '',
+  about TEXT NOT NULL DEFAULT '',
+  address TEXT NOT NULL DEFAULT '',
+  phone TEXT NOT NULL DEFAULT '',
+  email TEXT NOT NULL DEFAULT '',
+  theme TEXT NOT NULL DEFAULT 'emerald',
+  slider_style TEXT NOT NULL DEFAULT 'classic',
+  business_type TEXT NOT NULL DEFAULT 'wines-spirits',
+  mpesa_paybill TEXT NOT NULL DEFAULT '',
+  mpesa_till TEXT NOT NULL DEFAULT '',
+  whatsapp_number TEXT NOT NULL DEFAULT '',
+  delivery_fee REAL NOT NULL DEFAULT 0,
+  updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS store_orders (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  order_no TEXT NOT NULL UNIQUE,
+  customer_name TEXT NOT NULL,
+  customer_phone TEXT NOT NULL,
+  customer_address TEXT NOT NULL DEFAULT '',
+  notes TEXT NOT NULL DEFAULT '',
+  subtotal REAL NOT NULL DEFAULT 0,
+  delivery_fee REAL NOT NULL DEFAULT 0,
+  total REAL NOT NULL DEFAULT 0,
+  payment_method TEXT NOT NULL DEFAULT 'MPESA',
+  payment_reference TEXT NOT NULL DEFAULT '',
+  payment_status TEXT NOT NULL DEFAULT 'PENDING',
+  status TEXT NOT NULL DEFAULT 'pending',
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS store_order_items (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  order_id INTEGER NOT NULL REFERENCES store_orders(id) ON DELETE CASCADE,
+  product_id INTEGER,
+  product_name TEXT NOT NULL,
+  portion_name TEXT NOT NULL DEFAULT '',
+  quantity REAL NOT NULL,
+  unit_price REAL NOT NULL,
+  line_total REAL NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS store_order_events (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  order_id INTEGER NOT NULL REFERENCES store_orders(id) ON DELETE CASCADE,
+  status TEXT NOT NULL,
+  note TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_store_orders_status ON store_orders(status, created_at);
+CREATE INDEX IF NOT EXISTS idx_store_order_events_order ON store_order_events(order_id, created_at);
 CREATE INDEX IF NOT EXISTS idx_shifts_status ON shifts(status, started_at);
 CREATE INDEX IF NOT EXISTS idx_credit_payments_sale ON credit_payments(sale_id);
 CREATE INDEX IF NOT EXISTS idx_expenses_shift ON expenses(shift_id, created_at);

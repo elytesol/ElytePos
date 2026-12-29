@@ -16,7 +16,7 @@ import categoryRoutes from './routes/categories.js';
 import supplierRoutes from './routes/suppliers.js';
 import customerRoutes from './routes/customers.js';
 import stockRoutes from './routes/stock.js';
-import saleRoutes from './routes/sales.js';
+import saleRoutes, { handleMpesaCallback } from './routes/sales.js';
 import reportRoutes from './routes/reports.js';
 import userRoutes from './routes/users.js';
 import roleRoutes from './routes/roles.js';
@@ -25,6 +25,7 @@ import branchesRoutes from './routes/branches.js';
 import auditRoutes from './routes/audit.js';
 import shiftsRoutes from './routes/shifts.js';
 import expensesRoutes from './routes/expenses.js';
+import storeRoutes, { adminRouter as storeAdminRoutes } from './routes/store.js';
 import { getEdition } from './config/edition.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -56,6 +57,9 @@ export function createApp() {
     return requireLicense(req, res, next);
   });
 
+  // Public Daraja STK callback — must be exempt from both auth and licence lockout.
+  app.post('/api/mpesa/callback', handleMpesaCallback);
+
   app.use('/api/auth', authRoutes);
   app.use('/api/products', productRoutes);
   app.use('/api/categories', categoryRoutes);
@@ -71,8 +75,20 @@ export function createApp() {
   app.use('/api/audit', auditRoutes);
   app.use('/api/shifts', shiftsRoutes);
   app.use('/api/expenses', expensesRoutes);
+  app.use('/api/store', storeRoutes);
+  app.use('/api/store/admin', storeAdminRoutes);
 
   app.use('/api', (_req, res) => res.status(404).json({ success: false, message: 'Endpoint not found' }));
+
+  // Uploaded logos and product images
+  app.use('/uploads', express.static(path.join(ROOT, 'data', 'uploads'), { maxAge: '1h' }));
+
+  // Customer-facing storefront (reads live POS inventory)
+  const storeDist = path.join(ROOT, 'client', 'store', 'dist');
+  if (fs.existsSync(path.join(storeDist, 'index.html'))) {
+    app.use('/store', express.static(storeDist, { index: false }));
+    app.get(['/store', '/store/{*splat}'], (_req, res) => res.sendFile(path.join(storeDist, 'index.html')));
+  }
 
   const dist = path.join(ROOT, 'client', 'dist');
   if (fs.existsSync(path.join(dist, 'index.html'))) {

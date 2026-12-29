@@ -103,7 +103,7 @@ export const DEFAULT_ROLES = [
 
 export const TENDER_METHODS = ['CASH', 'MPESA', 'BANK', 'OTHER'];
 
-export const STOCK_MOVEMENT_TYPES = ['RECEIPT', 'SALE', 'ADJUSTMENT', 'VOID', 'RETURN', 'DAMAGE'];
+export const STOCK_MOVEMENT_TYPES = ['RECEIPT', 'SALE', 'ADJUSTMENT', 'VOID', 'RETURN', 'DAMAGE', 'STORE_ORDER'];
 
 export const DEFAULT_SETTINGS = {
   businessName: 'ElytePOS Bar',
@@ -123,7 +123,16 @@ export const DEFAULT_SETTINGS = {
   allowNegativeStock: false,
   autoPrintReceipt: false,
   requireShift: false,
-  invoicePrefix: 'POS'
+  invoicePrefix: 'POS',
+  mpesa_consumer_key: '',
+  mpesa_consumer_secret: '',
+  mpesa_shortcode: '',
+  mpesa_passkey: '',
+  mpesa_env: 'sandbox',
+  mpesa_enabled: false,
+  mpesa_stk_enabled: false,
+  whatsapp_token: '',
+  whatsapp_phone_id: ''
 };
 
 export const ROLE_ADMIN = 'admin';

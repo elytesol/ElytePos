@@ -2,8 +2,12 @@ import { Router } from 'express';
 import dayjs from 'dayjs';
 import { all, get, run, transaction, nextInvoiceNumber, syncProductStock, audit } from '../db/database.js';
 import { requireAuth, requirePermission, resolveBranch, canManageAllBranches } from '../middleware/auth.js';
-import { AppError, asyncHandler, parsePagination, parseBoundary, money } from '../utils/http.js';
+import { AppError, asyncHandler, parsePagination, parseBoundary, money, asBool } from '../utils/http.js';
 import { getSetting, getSettings } from '../utils/settings.js';
+import {
+  getMpesaConfig, normalizeMpesaPhone, stkPush,
+  parseStkCallback, buildDemoCallback
+} from '../utils/daraja.js';
 import { TENDER_METHODS, RECEIPT_POWERED_BY, RECEIPT_POWERED_BY_CONTACT } from '../config/constants.js';
 import { getEdition } from '../config/edition.js';
 import { activeShift } from './shifts.js';
@@ -95,9 +99,23 @@ router.post('/', requirePermission('pos.create'), asyncHandler(async (req, res) 
   if (!Array.isArray(items) || items.length === 0) throw new AppError('Add at least one item to the sale', 400, 'VALIDATION');
 
   const isCredit = body.is_credit === true || body.is_credit === 'true' || body.credit === true;
-  const payments = body.payments || [];
+  const stkPushRequested = asBool(body.stk_push);
+  let stkPhone = '';
+  if (stkPushRequested) {
+    if (isCredit) throw new AppError('STK push cannot be combined with a credit sale', 400, 'VALIDATION');
+    stkPhone = normalizeMpesaPhone(body.stk_phone);
+    const mpesaConfig = getMpesaConfig();
+    if (!mpesaConfig.configured) {
+      throw new AppError('M-Pesa is not configured. Add Daraja credentials in Settings.', 409, 'MPESA_NOT_CONFIGURED');
+    }
+    if (!mpesaConfig.stk_enabled) {
+      throw new AppError('M-Pesa STK push is not enabled in Settings', 409, 'MPESA_NOT_ENABLED');
+    }
+  }
+  // With STK push, no sale_payments are inserted now — the Daraja callback records them.
+  const payments = stkPushRequested ? [] : (body.payments || []);
   if (!Array.isArray(payments)) throw new AppError('Invalid payments', 400, 'VALIDATION');
-  if (!isCredit && payments.length === 0) throw new AppError('At least one payment is required', 400, 'VALIDATION');
+  if (!stkPushRequested && !isCredit && payments.length === 0) throw new AppError('At least one payment is required', 400, 'VALIDATION');
   for (const payment of payments) {
     if (!TENDER_METHODS.includes(payment.method)) throw new AppError(`Invalid payment method: ${payment.method}`, 400, 'VALIDATION');
     if (!(Number(payment.amount) > 0)) throw new AppError('Payment amounts must be greater than zero', 400, 'VALIDATION');
@@ -138,27 +156,45 @@ router.post('/', requirePermission('pos.create'), asyncHandler(async (req, res) 
   const profit = money(normalized.reduce((sum, item) => sum + (item.unitPrice - item.product.cost_price) * item.quantity, 0) - discount);
 
   const tendered = money(payments.reduce((sum, p) => sum + Number(p.amount), 0));
-  if (!isCredit && tendered + 0.005 < total) throw new AppError(`Payment is short by ${money(total - tendered)}`, 400, 'INSUFFICIENT_PAYMENT');
-  if (isCredit && tendered > total + 0.005) throw new AppError('Amount paid cannot exceed the sale total', 400, 'VALIDATION');
-  const amountPaid = isCredit ? tendered : total;
-  const creditBalance = isCredit ? money(Math.max(0, total - amountPaid)) : 0;
-  const paymentStatus = !isCredit ? 'PAID' : (creditBalance <= 0 ? 'PAID' : (amountPaid > 0 ? 'PARTIAL' : 'UNPAID'));
+  if (!stkPushRequested && !isCredit && tendered + 0.005 < total) {
+    throw new AppError(`Payment is short by ${money(total - tendered)}`, 400, 'INSUFFICIENT_PAYMENT');
+  }
+  if (!stkPushRequested && isCredit && tendered > total + 0.005) {
+    throw new AppError('Amount paid cannot exceed the sale total', 400, 'VALIDATION');
+  }
+  const amountPaid = stkPushRequested ? 0 : (isCredit ? tendered : total);
+  const creditBalance = stkPushRequested ? 0 : (isCredit ? money(Math.max(0, total - amountPaid)) : 0);
+  const paymentStatus = stkPushRequested
+    ? 'UNPAID'
+    : (!isCredit ? 'PAID' : (creditBalance <= 0 ? 'PAID' : (amountPaid > 0 ? 'PARTIAL' : 'UNPAID')));
 
   if (body.customer_id) {
     const customer = get('SELECT id FROM customers WHERE id = ?', body.customer_id);
     if (!customer) throw new AppError('Customer not found', 404, 'NOT_FOUND');
   }
 
+  const invoiceNo = nextInvoiceNumber(settings.invoicePrefix || 'POS');
+  let stkResult = null;
+  if (stkPushRequested) {
+    stkResult = await stkPush({
+      phone: stkPhone,
+      amount: total,
+      orderRef: invoiceNo,
+      description: 'ElytePOS Sale'
+    });
+  }
+
   const saleId = transaction(() => {
     const now = new Date().toISOString();
-    const invoiceNo = nextInvoiceNumber(settings.invoicePrefix || 'POS');
     const result = run(
       `INSERT INTO sales (invoice_no, customer_id, user_id, branch_id, subtotal, discount, tax, total, profit, status,
-        is_credit, amount_paid, credit_balance, payment_status, credit_note, notes, sale_date, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'COMPLETED', ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        is_credit, amount_paid, credit_balance, payment_status, credit_note, notes, mpesa_checkout_id, mpesa_status,
+        sale_date, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'COMPLETED', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       invoiceNo, body.customer_id || null, req.user.id, branchId, subtotal, discount, tax, total, profit,
       isCredit ? 1 : 0, amountPaid, creditBalance, paymentStatus, body.credit_note || '',
-      body.notes || '', now, now, now
+      body.notes || '', stkResult ? stkResult.checkoutRequestId : null,
+      stkPushRequested ? 'PENDING' : 'NONE', now, now, now
     );
     const id = Number(result.lastInsertRowid);
 
@@ -186,10 +222,92 @@ router.post('/', requirePermission('pos.create'), asyncHandler(async (req, res) 
   });
 
   audit(req.user, isCredit ? 'CREDIT_SALE' : 'SALE', 'sales', saleId,
-    `${normalized.length} items, ${money(amountPaid)} paid${isCredit ? `, ${money(creditBalance)} on credit` : ''}`);
-  res.status(201).json({ success: true, message: isCredit ? 'Credit sale recorded' : 'Sale completed', data: loadSale(saleId) });
+    `${normalized.length} items, ${money(amountPaid)} paid${isCredit ? `, ${money(creditBalance)} on credit` : ''}${stkPushRequested ? ', M-Pesa STK push pending' : ''}`);
+
+  const response = {
+    success: true,
+    message: stkResult
+      ? 'Sale recorded. Waiting for M-Pesa payment confirmation…'
+      : (isCredit ? 'Credit sale recorded' : 'Sale completed'),
+    data: loadSale(saleId)
+  };
+  if (stkResult) {
+    response.stk = {
+      checkout_request_id: stkResult.checkoutRequestId,
+      phone: stkResult.phone,
+      amount: stkResult.amount,
+      status: 'PENDING',
+      mode: stkResult.mode,
+      message: stkResult.customerMessage || 'STK push sent. Waiting for the customer to confirm on their phone.'
+    };
+    if (stkResult.mode === 'demo') scheduleDemoMpesaCallback(stkResult, invoiceNo);
+  }
+  res.status(201).json(response);
 
 }));
+
+/** In demo mode there is no real Daraja callback, so auto-confirm after the response is sent. */
+function scheduleDemoMpesaCallback(stkResult, orderRef) {
+  setTimeout(() => {
+    try {
+      applyMpesaCallback(parseStkCallback(buildDemoCallback({
+        checkoutRequestId: stkResult.checkoutRequestId,
+        amount: stkResult.amount,
+        phone: stkResult.phone,
+        orderRef
+      })));
+    } catch {
+      /* Demo callback failed — never expose internals or crash the process. */
+    }
+  }, 1500).unref?.();
+}
+
+/** Apply a parsed Daraja callback to the matching sale, idempotently. */
+export function applyMpesaCallback(result) {
+  const checkoutId = String(result?.checkoutRequestId || '');
+  if (!checkoutId) return { found: false };
+  const sale = get('SELECT * FROM sales WHERE mpesa_checkout_id = ?', checkoutId);
+  if (!sale) return { found: false, checkoutRequestId: checkoutId };
+  if (sale.mpesa_status === 'PAID') return { found: true, saleId: sale.id, status: 'PAID', already_processed: true };
+
+  const now = new Date().toISOString();
+  if (result.status === 'PAID') {
+    transaction(() => {
+      run(
+        `UPDATE sales SET mpesa_status = 'PAID', mpesa_receipt = ?, amount_paid = ?, credit_balance = 0,
+         payment_status = 'PAID', updated_at = ? WHERE id = ?`,
+        result.receipt || '', money(sale.total), now, sale.id
+      );
+      const existing = get(
+        "SELECT id FROM sale_payments WHERE sale_id = ? AND method = 'MPESA' AND reference = ?",
+        sale.id, result.receipt || ''
+      );
+      if (!existing) {
+        run('INSERT INTO sale_payments (sale_id, method, amount, reference, created_at) VALUES (?, ?, ?, ?, ?)',
+          sale.id, 'MPESA', money(sale.total), result.receipt || '', now);
+      }
+      run(
+        `INSERT INTO audit_log (user_id, username, action, entity, entity_id, details, created_at)
+         VALUES (NULL, 'MPESA_CALLBACK', 'MPESA_PAYMENT', 'sales', ?, ?, ?)`,
+        String(sale.id), `${sale.invoice_no} paid via M-Pesa (${result.receipt || 'no receipt'})`, now
+      );
+    });
+    return { found: true, saleId: sale.id, status: 'PAID', receipt: result.receipt || '' };
+  }
+
+  run("UPDATE sales SET mpesa_status = 'FAILED', updated_at = ? WHERE id = ?", now, sale.id);
+  return { found: true, saleId: sale.id, status: 'FAILED' };
+}
+
+/** Public Daraja STK callback handler — mount at POST /api/mpesa/callback. */
+export function handleMpesaCallback(req, res) {
+  try {
+    applyMpesaCallback(parseStkCallback(req.body));
+  } catch {
+    /* Still acknowledge Daraja so it does not retry indefinitely. */
+  }
+  return res.json({ ResultCode: 0, ResultDesc: 'Accepted' });
+}
 
 router.post('/:id/credit-payment', requirePermission('sales.read'), asyncHandler(async (req, res) => {
   const sale = loadSale(req.params.id);

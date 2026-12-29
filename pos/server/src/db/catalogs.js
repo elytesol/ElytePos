@@ -276,6 +276,61 @@ export const BUSINESS_CATALOGUES = {
       ['Novel assorted', 'Books', 'pcs', 300, 550, 6, 12]
     ]
   },
+  restaurant: {
+    label: 'Restaurant / Kitchen',
+    categories: [
+      'Starters', 'Mains', 'Grills', 'Burgers & Sandwiches', 'Pizza',
+      'Snacks', 'Soft Drinks', 'Juices & Smoothies', 'Coffee & Tea', 'Desserts'
+    ],
+    products: [
+      // Starters
+      ['Samosa 2pcs', 'Starters', 'pcs', 60, 150, 12, 24],
+      ['Chicken Wings 6pcs', 'Starters', 'pcs', 220, 480, 10, 20],
+      ['Spring Rolls 4pcs', 'Starters', 'pcs', 110, 260, 10, 20],
+      ['Cassava Fries with Chilli Sauce', 'Starters', 'pcs', 90, 220, 10, 20],
+      // Mains (see RESTAURANT_PORTIONS below for portion options)
+      ['Ugali & Nyama Choma', 'Mains', 'plate', 380, 850, 10, 20],
+      ['Pilau Rice & Beef', 'Mains', 'plate', 250, 550, 10, 20],
+      ['Chicken Biriani', 'Mains', 'plate', 300, 680, 10, 20],
+      ['Fish & Chips', 'Mains', 'plate', 320, 700, 8, 16],
+      ['Chicken Curry & Rice', 'Mains', 'plate', 240, 520, 10, 20],
+      ['Ugali & Sukuma Wiki', 'Mains', 'plate', 110, 260, 12, 24],
+      // Grills
+      ['Nyama Choma Beef', 'Grills', 'plate', 550, 1200, 8, 16],
+      ['Grilled Chicken', 'Grills', 'plate', 380, 850, 8, 16],
+      ['Grilled Pork Chops', 'Grills', 'plate', 340, 750, 8, 16],
+      ['Mixed Grill Platter', 'Grills', 'plate', 900, 1900, 5, 10],
+      // Burgers & Sandwiches
+      ['Beef Burger', 'Burgers & Sandwiches', 'pcs', 180, 420, 10, 20],
+      ['Chicken Burger', 'Burgers & Sandwiches', 'pcs', 170, 400, 10, 20],
+      ['Club Sandwich', 'Burgers & Sandwiches', 'pcs', 160, 380, 10, 20],
+      ['Grilled Chicken Sandwich', 'Burgers & Sandwiches', 'pcs', 140, 340, 10, 20],
+      // Pizza
+      ['Margherita Pizza', 'Pizza', 'pcs', 250, 600, 6, 12],
+      ['Pepperoni Pizza', 'Pizza', 'pcs', 320, 750, 6, 12],
+      ['Chicken Tikka Pizza', 'Pizza', 'pcs', 350, 820, 6, 12],
+      // Snacks
+      ['French Fries', 'Snacks', 'pack', 70, 180, 15, 30],
+      ['Chicken Nuggets 6pcs', 'Snacks', 'pack', 140, 320, 10, 20],
+      ['Mahamri 2pcs', 'Snacks', 'pcs', 40, 100, 15, 30],
+      // Soft Drinks
+      ['Coca-Cola 500ml', 'Soft Drinks', 'btl', 60, 130, 24, 48],
+      ['Fanta Orange 500ml', 'Soft Drinks', 'btl', 60, 130, 24, 48],
+      ['Sprite 500ml', 'Soft Drinks', 'btl', 60, 130, 24, 48],
+      ['Bottled Water 500ml', 'Soft Drinks', 'btl', 30, 80, 30, 60],
+      // Juices & Smoothies
+      ['Fresh Mango Juice 300ml', 'Juices & Smoothies', 'glass', 90, 220, 12, 24],
+      ['Passion Fruit Juice 300ml', 'Juices & Smoothies', 'glass', 100, 240, 12, 24],
+      ['Avocado Smoothie 350ml', 'Juices & Smoothies', 'glass', 140, 320, 10, 20],
+      // Coffee & Tea
+      ['Kenyan Black Coffee', 'Coffee & Tea', 'cup', 40, 120, 20, 40],
+      ['Cafe Latte', 'Coffee & Tea', 'cup', 80, 220, 15, 30],
+      ['Masala Chai', 'Coffee & Tea', 'cup', 30, 100, 20, 40],
+      // Desserts
+      ['Chocolate Cake Slice', 'Desserts', 'pcs', 120, 280, 8, 16],
+      ['Ice Cream Scoop', 'Desserts', 'pcs', 80, 200, 10, 20]
+    ]
+  },
   'general-other': {
     label: 'General / Other',
     categories: ['Everyday Essentials', 'Food & Drink', 'Cleaning', 'Electronics', 'Stationery', 'Miscellaneous'],
@@ -312,4 +367,66 @@ BUSINESS_CATALOGUES['bee-honey'] = {
   products: BEE_HONEY_PRODUCTS.map(([name, category, unit, price]) => [
     name, category, unit, Math.round(price * 0.6), price, 5, 10
   ])
+};
+
+/**
+ * Recommended portion options for the 'restaurant' catalogue.
+ * The catalogue sellingPrice is the base ("Full" / "Medium" / "Single") price;
+ * price = portion.price ?? round2(sellingPrice * portion.multiplier).
+ * Keyed by product name so the seed can set is_portioned = 1 and JSON.stringify(portions).
+ */
+export const RESTAURANT_PORTIONS = {
+  'Ugali & Nyama Choma': [
+    { name: 'Half', multiplier: 0.5 },
+    { name: 'Full', multiplier: 1 }
+  ],
+  'Pilau Rice & Beef': [
+    { name: 'Small', multiplier: 0.7 },
+    { name: 'Medium', multiplier: 1 },
+    { name: 'Large', multiplier: 1.4 }
+  ],
+  'Chicken Biriani': [
+    { name: 'Half', multiplier: 0.5 },
+    { name: 'Full', multiplier: 1 }
+  ],
+  'Fish & Chips': [
+    { name: 'Single', multiplier: 1 },
+    { name: 'Double', multiplier: 1.8 }
+  ],
+  'Nyama Choma Beef': [
+    { name: 'Half', multiplier: 0.5 },
+    { name: 'Full', multiplier: 1 }
+  ],
+  'Grilled Chicken': [
+    { name: 'Half', multiplier: 0.5 },
+    { name: 'Full', multiplier: 1 }
+  ],
+  'Grilled Pork Chops': [
+    { name: 'Single', multiplier: 1 },
+    { name: 'Double', multiplier: 1.8 }
+  ],
+  'Beef Burger': [
+    { name: 'Single', multiplier: 1 },
+    { name: 'Double', multiplier: 1.8 }
+  ],
+  'Margherita Pizza': [
+    { name: 'Small', multiplier: 0.7 },
+    { name: 'Medium', multiplier: 1 },
+    { name: 'Large', multiplier: 1.4 }
+  ],
+  'Pepperoni Pizza': [
+    { name: 'Small', multiplier: 0.7 },
+    { name: 'Medium', multiplier: 1 },
+    { name: 'Large', multiplier: 1.4 }
+  ],
+  'Chicken Tikka Pizza': [
+    { name: 'Small', multiplier: 0.7 },
+    { name: 'Medium', multiplier: 1 },
+    { name: 'Large', multiplier: 1.4 }
+  ],
+  'French Fries': [
+    { name: 'Small', multiplier: 0.7 },
+    { name: 'Medium', multiplier: 1 },
+    { name: 'Large', multiplier: 1.4 }
+  ]
 };

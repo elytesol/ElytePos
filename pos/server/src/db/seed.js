@@ -1,6 +1,6 @@
 import bcrypt from 'bcryptjs';
 import { DEFAULT_ROLES, DEFAULT_SETTINGS } from '../config/constants.js';
-import { BUSINESS_CATALOGUES } from './catalogs.js';
+import { BUSINESS_CATALOGUES, RESTAURANT_PORTIONS } from './catalogs.js';
 import { getEdition } from '../config/edition.js';
 import { BEE_HONEY_OPENING_STOCK } from './bee-honey-opening.js';
 
@@ -261,6 +261,13 @@ export function seedDatabase({ run, get, all, now }) {
     run(insertMovement, productId, stock, stock, cost, mainBranch?.id ?? null, now);
   });
 
+  if (businessType === 'restaurant') {
+    for (const [name, portions] of Object.entries(RESTAURANT_PORTIONS)) {
+      run('UPDATE products SET is_portioned = 1, portions = ? WHERE name = ?',
+        JSON.stringify(portions), name);
+    }
+  }
+
   for (const [key, value] of Object.entries(DEFAULT_SETTINGS)) {
     const finalValue = key === 'businessName' ? edition.businessName
       : key === 'requireShift' ? Boolean(edition.requireShift || isBeeHoney) : value;
@@ -270,6 +277,14 @@ export function seedDatabase({ run, get, all, now }) {
   run(`INSERT INTO settings (key, value, updated_at) VALUES ('requireShift', ?, ?)
        ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`,
     JSON.stringify(Boolean(edition.requireShift || isBeeHoney)), now);
+
+  run(`INSERT INTO store_settings (id, business_name, tagline, about, address, phone, email, theme, slider_style, business_type, whatsapp_number, delivery_fee, updated_at)
+       VALUES (1, ?, ?, ?, ?, ?, ?, 'emerald', 'classic', ?, ?, 0, ?)
+       ON CONFLICT(id) DO NOTHING`,
+    edition.businessName, 'Freshly prepared, delivered to your door',
+    'Order online from our live menu and track every step of your delivery.',
+    DEFAULT_SETTINGS.address, DEFAULT_SETTINGS.phone, DEFAULT_SETTINGS.email,
+    businessType, DEFAULT_SETTINGS.phone, now);
 
   run('INSERT INTO audit_log (user_id, username, action, entity, entity_id, details, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
     1, 'admin', 'SYSTEM', 'SETUP', 'database', 'Initial seed data loaded', now);

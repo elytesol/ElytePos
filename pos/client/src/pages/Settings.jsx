@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Boxes, KeyRound, Save, Settings as SettingsIcon } from 'lucide-react';
+import { Boxes, KeyRound, Save, Send, Settings as SettingsIcon, Smartphone } from 'lucide-react';
 import { api, formatMoney } from '../api';
 import { useAuth } from '../context/AuthContext';
 import { useSettings } from '../context/SettingsContext';
@@ -22,6 +22,19 @@ const toForm = (settings) => ({
   invoicePrefix: settings.invoicePrefix || 'POS'
 });
 
+const toMpesaForm = (data) => ({
+  consumer_key: data?.consumer_key || '',
+  consumer_secret: data?.consumer_secret || '',
+  shortcode: data?.shortcode || '',
+  passkey: data?.passkey || '',
+  env: data?.env || 'demo',
+  enabled: Boolean(data?.enabled),
+  stk_enabled: Boolean(data?.stk_enabled),
+  configured: Boolean(data?.configured)
+});
+
+const isMaskedValue = (value) => /[•*]/.test(String(value || ''));
+
 export default function Settings() {
   const toast = useToast();
   const { has } = useAuth();
@@ -34,6 +47,13 @@ export default function Settings() {
   const [catalogueTypes, setCatalogueTypes] = useState([]);
   const [catalogue, setCatalogue] = useState('');
   const [loadingCatalogue, setLoadingCatalogue] = useState(false);
+  const [mpesaForm, setMpesaForm] = useState(() => toMpesaForm(null));
+  const [loadingMpesa, setLoadingMpesa] = useState(true);
+  const [savingMpesa, setSavingMpesa] = useState(false);
+  const [testPhone, setTestPhone] = useState('');
+  const [testAmount, setTestAmount] = useState('');
+  const [sendingTest, setSendingTest] = useState(false);
+  const [testResult, setTestResult] = useState(null);
 
   useEffect(() => {
     let active = true;
@@ -52,6 +72,61 @@ export default function Settings() {
       })
       .catch(() => {});
   }, []);
+
+  useEffect(() => {
+    let active = true;
+    api.get('/settings/mpesa')
+      .then((res) => { if (active) setMpesaForm(toMpesaForm(res.data)); })
+      .catch(() => {})
+      .finally(() => { if (active) setLoadingMpesa(false); });
+    return () => { active = false; };
+  }, []);
+
+  const setMpesaField = (field, value) => setMpesaForm((current) => ({ ...current, [field]: value }));
+
+  const saveMpesa = async (event) => {
+    event.preventDefault();
+    const payload = {
+      env: mpesaForm.env,
+      enabled: mpesaForm.enabled,
+      stk_enabled: mpesaForm.stk_enabled
+    };
+    for (const key of ['consumer_key', 'consumer_secret', 'shortcode', 'passkey']) {
+      const value = String(mpesaForm[key] || '').trim();
+      if (value && !isMaskedValue(value)) payload[key] = value;
+    }
+    setSavingMpesa(true);
+    try {
+      const res = await api.put('/settings/mpesa', payload);
+      setMpesaForm(toMpesaForm(res.data));
+      await refreshSettings();
+      toast.success(res.message || 'M-Pesa settings saved');
+    } catch (err) {
+      toast.error(err.message);
+    } finally {
+      setSavingMpesa(false);
+    }
+  };
+
+  const sendTestStk = async (event) => {
+    event.preventDefault();
+    if (!testPhone.trim()) { toast.error('Enter a phone number for the test STK push'); return; }
+    setSendingTest(true);
+    setTestResult(null);
+    try {
+      const res = await api.post('/settings/mpesa/test', {
+        phone: testPhone,
+        amount: testAmount === '' ? undefined : Number(testAmount)
+      });
+      setTestResult({ ok: true, text: `${res.message}${res.data?.checkoutRequestId ? ` · Checkout: ${res.data.checkoutRequestId}` : ''}` });
+      toast.success(res.message || 'Test STK push sent');
+    } catch (err) {
+      setTestResult({ ok: false, text: err.message });
+      toast.error(err.message);
+    } finally {
+      setSendingTest(false);
+    }
+  };
 
   const loadCatalogue = async () => {
     if (!catalogue) return;
@@ -200,6 +275,91 @@ export default function Settings() {
           </div>
         )}
       </form>
+
+      {loadingMpesa ? (
+        <div className="card settings-card panel-loading"><Spinner label="Loading M-Pesa settings…" /></div>
+      ) : (
+        <div className="card settings-card">
+          <div className="card-header">
+            <div>
+              <h2><Smartphone size={18} /> M-Pesa Daraja</h2>
+              <p className="muted">Configure Safaricom Daraja for STK Push payments at the till. Saved secrets are masked.</p>
+            </div>
+          </div>
+          <form onSubmit={saveMpesa} className="form-grid">
+            <label className="field">
+              <span>Consumer key</span>
+              <input value={mpesaForm.consumer_key} onChange={(event) => setMpesaField('consumer_key', event.target.value)} placeholder="Daraja consumer key" disabled={!has('settings.write')} />
+            </label>
+            <label className="field">
+              <span>Consumer secret</span>
+              <input type="password" value={mpesaForm.consumer_secret} onChange={(event) => setMpesaField('consumer_secret', event.target.value)} placeholder="Daraja consumer secret" disabled={!has('settings.write')} autoComplete="new-password" />
+            </label>
+            <label className="field">
+              <span>Shortcode / Till number</span>
+              <input value={mpesaForm.shortcode} onChange={(event) => setMpesaField('shortcode', event.target.value)} placeholder="e.g. 174379" disabled={!has('settings.write')} />
+            </label>
+            <label className="field">
+              <span>Passkey</span>
+              <input type="password" value={mpesaForm.passkey} onChange={(event) => setMpesaField('passkey', event.target.value)} placeholder="Daraja Lipa Na M-Pesa passkey" disabled={!has('settings.write')} autoComplete="new-password" />
+            </label>
+            <label className="field">
+              <span>Environment</span>
+              <select value={mpesaForm.env} onChange={(event) => setMpesaField('env', event.target.value)} disabled={!has('settings.write')}>
+                <option value="demo">Demo (simulated, no real API calls)</option>
+                <option value="sandbox">Sandbox</option>
+                <option value="production">Production</option>
+              </select>
+            </label>
+            <div className="field checkbox-field">
+              <label className="check-inline">
+                <input type="checkbox" checked={mpesaForm.enabled} onChange={(event) => setMpesaField('enabled', event.target.checked)} disabled={!has('settings.write')} />
+                Enable M-Pesa payments
+              </label>
+              <label className="check-inline">
+                <input type="checkbox" checked={mpesaForm.stk_enabled} onChange={(event) => setMpesaField('stk_enabled', event.target.checked)} disabled={!has('settings.write')} />
+                Enable STK push at till
+              </label>
+            </div>
+            <div className="field-full">
+              <div className="settings-preview">
+                <strong>Daraja callback URL:</strong> in the Safaricom Daraja portal, set the STK Push Callback URL to
+                {' '}<code>https://your-domain/api/mpesa/callback</code>. You can also supply it via the server's
+                {' '}<code>MPESA_CALLBACK_URL</code> environment variable. This public endpoint confirms payments and records them against the sale automatically.
+                Leave masked secret values unchanged to keep the stored credentials. Demo mode simulates STK pushes and auto-confirms them without calling Safaricom.
+              </div>
+            </div>
+            {has('settings.write') && (
+              <div className="field-full">
+                <button type="submit" className="btn btn-secondary" disabled={savingMpesa}>
+                  {savingMpesa ? <Spinner size={16} label="Saving…" /> : <><Save size={16} /> Save M-Pesa settings</>}
+                </button>
+              </div>
+            )}
+          </form>
+
+          {has('settings.write') && (
+            <form onSubmit={sendTestStk} className="mpesa-test-form">
+              <h3>Send test STK push</h3>
+              <p className="muted">Sends a 1 KSh (or custom amount) prompt without creating a sale.</p>
+              <div className="form-grid">
+                <label className="field"><span>Phone number *</span><input value={testPhone} onChange={(event) => setTestPhone(event.target.value)} placeholder="0712345678" /></label>
+                <label className="field"><span>Amount (KSh, optional)</span><input type="number" min="1" step="1" value={testAmount} onChange={(event) => setTestAmount(event.target.value)} placeholder="1" /></label>
+              </div>
+              <div className="mpesa-test-actions">
+                <button type="submit" className="btn btn-secondary btn-sm" disabled={sendingTest}>
+                  {sendingTest ? <Spinner size={15} label="Sending…" /> : <><Send size={15} /> Send test STK push</>}
+                </button>
+              </div>
+              {testResult && (
+                <div className={testResult.ok ? 'settings-preview' : 'form-error'}>
+                  {testResult.text}
+                </div>
+              )}
+            </form>
+          )}
+        </div>
+      )}
 
       <div className="card settings-card">
         <div className="card-header"><div><h2><KeyRound size={18} /> Change password</h2><p className="muted">Use at least 6 characters for your new password.</p></div></div>

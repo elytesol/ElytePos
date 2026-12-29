@@ -3,15 +3,16 @@ import { Link } from 'react-router-dom';
 import {
   AlertTriangle,
   Banknote,
+  Clock,
   CreditCard,
   Minus,
-  Package,
   Plus,
   Receipt,
   RotateCcw,
   ScanLine,
   Search,
   ShoppingCart,
+  Smartphone,
   Trash2,
   UserRound
 } from 'lucide-react';
@@ -22,12 +23,31 @@ import { useToast } from '../components/Toast';
 import Modal from '../components/Modal';
 import CustomerPicker from '../components/CustomerPicker';
 import SaleReceipt from '../components/SaleReceipt';
+import ProductImage from '../components/ProductImage';
 import { StockBadge } from '../components/Badges';
 import EmptyState from '../components/EmptyState';
 import Spinner from '../components/Spinner';
 
 const METHODS = ['CASH', 'MPESA', 'BANK', 'OTHER'];
 const METHOD_LABELS = { CASH: 'Cash', MPESA: 'M-Pesa', BANK: 'Bank', OTHER: 'Other' };
+
+function getPortions(product) {
+  let portions = product?.portions;
+  if (typeof portions === 'string') {
+    try { portions = JSON.parse(portions); } catch { portions = []; }
+  }
+  return Array.isArray(portions) ? portions : [];
+}
+
+function portionPrice(product, portion) {
+  const base = Number(product?.selling_price) || 0;
+  const multiplier = Number(portion?.multiplier) || 1;
+  const override = portion?.price;
+  const price = override !== undefined && override !== null && override !== ''
+    ? Number(override)
+    : round2(base * multiplier);
+  return Number.isFinite(price) && price >= 0 ? round2(price) : base;
+}
 
 export default function POS() {
   const toast = useToast();
@@ -53,6 +73,15 @@ export default function POS() {
   const [shiftWarning, setShiftWarning] = useState(false);
   const [creditSale, setCreditSale] = useState(false);
   const [creditNote, setCreditNote] = useState('');
+  const [portionProduct, setPortionProduct] = useState(null);
+  const [mpesaConfig, setMpesaConfig] = useState({ configured: false, stk_enabled: false, enabled: false });
+  const [stkPush, setStkPush] = useState(false);
+  const [stkPhone, setStkPhone] = useState('');
+  const [pendingStk, setPendingStk] = useState(null);
+
+  useEffect(() => {
+    api.get('/settings/mpesa').then((res) => setMpesaConfig(res.data || {})).catch(() => {});
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -87,7 +116,7 @@ export default function POS() {
   const sellable = useMemo(() => products.filter((product) => !product.track_stock || Number(product.stock_quantity) > 0), [products]);
 
   const totals = useMemo(() => {
-    const gross = cart.reduce((sum, item) => sum + Number(item.product.selling_price) * item.quantity, 0);
+    const gross = cart.reduce((sum, item) => sum + Number(item.unit_price) * item.quantity, 0);
     const lineDiscounts = cart.reduce((sum, item) => sum + (Number(item.discount) || 0), 0);
     const subtotal = round2(Math.max(0, gross - lineDiscounts));
     const discount = Math.max(0, Number(orderDiscount) || 0);
@@ -125,13 +154,38 @@ export default function POS() {
         return;
       }
       if (event.key === 'Escape') {
-        if (tenderOpen) setTenderOpen(false);
+        if (portionProduct) setPortionProduct(null);
+        else if (tenderOpen) setTenderOpen(false);
         else if (receiptSaleId) setReceiptSaleId(null);
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [tenderOpen, receiptSaleId]);
+  }, [portionProduct, tenderOpen, receiptSaleId]);
+
+  const addCartLine = (product, { unitPrice, portionName } = {}) => {
+    if (!product) return;
+    const max = product.track_stock ? Number(product.stock_quantity) : Infinity;
+    if (max <= 0) {
+      toast.error(`${product.name} is out of stock`);
+      return;
+    }
+    const name = portionName ? String(portionName) : '';
+    const key = `${product.id}::${name}`;
+    const price = round2(unitPrice !== undefined ? unitPrice : (Number(product.selling_price) || 0));
+    const existing = cart.find((item) => item.key === key);
+    if (existing) {
+      if (existing.quantity >= max) {
+        toast.error(`Only ${max} ${product.unit || 'units'} of ${product.name} available`);
+        return;
+      }
+      setCart((current) => current.map((item) => (
+        item.key === key ? { ...item, quantity: item.quantity + 1 } : item
+      )));
+      return;
+    }
+    setCart((current) => [...current, { key, product, quantity: 1, discount: 0, unit_price: price, portion_name: name }]);
+  };
 
   const addToCart = (product) => {
     if (!product) return;
@@ -140,22 +194,16 @@ export default function POS() {
       toast.error(`${product.name} is out of stock`);
       return;
     }
-    const existing = cart.find((item) => item.product.id === product.id);
-    if (existing) {
-      if (existing.quantity >= max) {
-        toast.error(`Only ${max} ${product.unit || 'units'} of ${product.name} available`);
-        return;
-      }
-      setCart((current) => current.map((item) => (
-        item.product.id === product.id ? { ...item, quantity: item.quantity + 1 } : item
-      )));
+    const portions = getPortions(product);
+    if (product.is_portioned && portions.length > 0) {
+      setPortionProduct(product);
       return;
     }
-    setCart((current) => [...current, { product, quantity: 1, discount: 0 }]);
+    addCartLine(product);
   };
 
-  const changeQuantity = (productId, delta) => {
-    const item = cart.find((line) => line.product.id === productId);
+  const changeQuantity = (key, delta) => {
+    const item = cart.find((line) => line.key === key);
     if (!item) return;
     const max = item.product.track_stock ? Number(item.product.stock_quantity) : Infinity;
     if (item.quantity + delta > max) {
@@ -164,11 +212,11 @@ export default function POS() {
     }
     const next = Math.max(1, item.quantity + delta);
     setCart((current) => current.map((line) => (
-      line.product.id === productId ? { ...line, quantity: next } : line
+      line.key === key ? { ...line, quantity: next } : line
     )));
   };
 
-  const removeItem = (productId) => setCart((current) => current.filter((item) => item.product.id !== productId));
+  const removeItem = (key) => setCart((current) => current.filter((item) => item.key !== key));
 
   const resetCart = () => {
     setCart([]);
@@ -176,6 +224,8 @@ export default function POS() {
     setOrderDiscount('0');
     setAmountTouched(false);
     setPayments([{ method: 'CASH', amount: '', reference: '' }]);
+    setStkPush(false);
+    setStkPhone('');
   };
 
   const openTender = () => {
@@ -187,6 +237,8 @@ export default function POS() {
     setAmountTouched(false);
     setCreditSale(false);
     setCreditNote('');
+    setStkPush(false);
+    setStkPhone('');
     setTenderOpen(true);
   };
 
@@ -197,23 +249,60 @@ export default function POS() {
     if (field === 'amount') setAmountTouched(true);
   };
 
+  const useStk = Boolean(stkPush && mpesaConfig.stk_enabled && mpesaConfig.configured);
+
+  const checkPendingPayment = useCallback((saleId) => {
+    return api.get(`/sales/${saleId}`)
+      .then((res) => {
+        const status = res.data?.mpesa_status;
+        if (status === 'PAID') {
+          setPendingStk(null);
+          setReceiptSaleId(saleId);
+          toast.success('M-Pesa payment confirmed');
+          return 'PAID';
+        }
+        if (status === 'FAILED') {
+          setPendingStk(null);
+          toast.error('M-Pesa payment failed. Complete the sale again or take another payment.');
+          return 'FAILED';
+        }
+        return status || 'PENDING';
+      })
+      .catch(() => 'PENDING');
+  }, [toast]);
+
+  useEffect(() => {
+    if (!pendingStk?.saleId) return undefined;
+    let attempts = 0;
+    const timer = setInterval(() => {
+      attempts += 1;
+      if (attempts > 24) { clearInterval(timer); return; }
+      checkPendingPayment(pendingStk.saleId);
+    }, 5000);
+    return () => clearInterval(timer);
+  }, [pendingStk?.saleId, checkPendingPayment]);
+
   const submitSale = async () => {
-    const activePayments = payments.filter((payment) => Number(payment.amount) > 0);
+    const activePayments = useStk ? [] : payments.filter((payment) => Number(payment.amount) > 0);
+    if (useStk && !stkPhone.trim()) {
+      toast.error('Enter the customer M-Pesa phone number for STK push');
+      return;
+    }
     for (const payment of activePayments) {
       if (payment.method === 'MPESA' && !String(payment.reference || '').trim()) {
         toast.error('M-Pesa payments require a reference number');
         return;
       }
     }
-    if (!creditSale && activePayments.length === 0) {
+    if (!useStk && !creditSale && activePayments.length === 0) {
       toast.error('Enter a payment or choose sale on credit');
       return;
     }
-    if (!creditSale && tendered + 0.005 < totals.total) {
+    if (!useStk && !creditSale && tendered + 0.005 < totals.total) {
       toast.error(`Payment is short by ${formatMoney(round2(totals.total - tendered))}`);
       return;
     }
-    if (creditSale && tendered > totals.total + 0.005) {
+    if (!useStk && creditSale && tendered > totals.total + 0.005) {
       toast.error('Amount paid cannot exceed the sale total');
       return;
     }
@@ -230,8 +319,9 @@ export default function POS() {
         items: cart.map((item) => ({
           product_id: item.product.id,
           quantity: item.quantity,
-          unit_price: item.product.selling_price,
-          discount: Number(item.discount) || 0
+          unit_price: item.unit_price,
+          discount: Number(item.discount) || 0,
+          portion_name: item.portion_name || ''
         })),
         payments: activePayments.map((payment) => ({
           method: payment.method,
@@ -244,14 +334,30 @@ export default function POS() {
         discount: totals.discount,
         notes: ''
       };
+      if (useStk) {
+        payload.stk_push = true;
+        payload.stk_phone = stkPhone.trim();
+      }
       // 'all' means the cashier's own branch — let the backend resolve it.
       if (typeof branchId === 'number') payload.branch_id = branchId;
       const res = await api.post('/sales', payload);
-      toast.success(`Sale ${res.data?.invoice_no || ''} completed`);
       setTenderOpen(false);
-      setReceiptSaleId(res.data?.id);
       resetCart();
       loadProducts();
+      if (useStk || res.data?.mpesa_status === 'PENDING') {
+        setPendingStk({
+          saleId: res.data?.id,
+          invoiceNo: res.data?.invoice_no || '',
+          phone: res.stk?.phone || stkPhone.trim(),
+          amount: res.stk?.amount ?? totals.total,
+          checkoutRequestId: res.stk?.checkout_request_id || res.data?.mpesa_checkout_id || '',
+          mode: res.stk?.mode || ''
+        });
+        toast.success('STK push sent — waiting for M-Pesa confirmation');
+      } else {
+        toast.success(`Sale ${res.data?.invoice_no || ''} completed`);
+        setReceiptSaleId(res.data?.id);
+      }
     } catch (err) {
       toast.error(err.message);
     } finally {
@@ -313,7 +419,11 @@ export default function POS() {
             <div className="product-grid">
               {sellable.map((product) => {
                 const quantity = Number(product.stock_quantity) || 0;
-                const inCart = cart.find((item) => item.product.id === product.id)?.quantity || 0;
+                const portions = getPortions(product);
+                const portioned = Boolean(product.is_portioned) && portions.length > 0;
+                const displayPrice = portioned
+                  ? Math.min(...portions.map((portion) => portionPrice(product, portion)))
+                  : Number(product.selling_price) || 0;
                 const outOfStock = product.track_stock && quantity <= 0;
                 return (
                   <button
@@ -324,13 +434,13 @@ export default function POS() {
                     disabled={outOfStock}
                   >
                     <div className="product-card-top">
-                      <span className="product-card-icon"><Package size={22} /></span>
+                      <ProductImage src={product.image_url} name={product.name} />
                       <StockBadge quantity={quantity} reorderLevel={product.reorder_level} trackStock={product.track_stock} />
                     </div>
                     <strong>{product.name}</strong>
-                    <small>{product.sku}{product.unit ? ` · ${product.unit}` : ''}</small>
+                    <small>{product.sku}{product.unit ? ` · ${product.unit}` : ''}{portioned ? ' · portions' : ''}</small>
                     <div className="product-card-bottom">
-                      <span className="product-price">{formatMoney(product.selling_price)}</span>
+                      <span className="product-price">{portioned ? 'from ' : ''}{formatMoney(displayPrice)}</span>
                       <span className="product-stock">{quantity} {product.unit} · cost {formatMoney(product.cost_price)} · value {formatMoney(quantity * Number(product.cost_price))}</span>
                     </div>
                   </button>
@@ -353,21 +463,21 @@ export default function POS() {
             {cart.length === 0 ? (
               <EmptyState icon={ShoppingCart} title="Cart is empty" description="Tap a product to add it to this sale." compact />
             ) : cart.map((item) => (
-              <div className="cart-line" key={item.product.id}>
+              <div className="cart-line" key={item.key}>
                 <div className="cart-line-main">
                   <div>
-                    <strong>{item.product.name}</strong>
-                    <small>{formatMoney(item.product.selling_price)} each</small>
+                    <strong>{item.product.name}{item.portion_name ? ` · ${item.portion_name}` : ''}</strong>
+                    <small>{formatMoney(item.unit_price)} each</small>
                   </div>
-                  <button className="icon-button" onClick={() => removeItem(item.product.id)} aria-label={`Remove ${item.product.name}`}>
+                  <button className="icon-button" onClick={() => removeItem(item.key)} aria-label={`Remove ${item.product.name}`}>
                     <Trash2 size={16} />
                   </button>
                 </div>
                 <div className="cart-line-controls">
                   <div className="qty-control">
-                    <button onClick={() => changeQuantity(item.product.id, -1)} aria-label="Decrease quantity"><Minus size={14} /></button>
+                    <button onClick={() => changeQuantity(item.key, -1)} aria-label="Decrease quantity"><Minus size={14} /></button>
                     <span>{item.quantity}</span>
-                    <button onClick={() => changeQuantity(item.product.id, 1)} aria-label="Increase quantity"><Plus size={14} /></button>
+                    <button onClick={() => changeQuantity(item.key, 1)} aria-label="Increase quantity"><Plus size={14} /></button>
                   </div>
                   <label className="line-discount">
                     Disc
@@ -377,16 +487,16 @@ export default function POS() {
                       step="0.5"
                       value={item.discount}
                       onChange={(event) => {
-                        const max = Number(item.product.selling_price) * item.quantity;
+                        const max = Number(item.unit_price) * item.quantity;
                         const value = Math.min(max, Math.max(0, Number(event.target.value) || 0));
                         setCart((current) => current.map((line) => (
-                          line.product.id === item.product.id ? { ...line, discount: round2(value) } : line
+                          line.key === item.key ? { ...line, discount: round2(value) } : line
                         )));
                       }}
                     />
                   </label>
                   <strong className="cart-line-total">
-                    {formatMoney(Number(item.product.selling_price) * item.quantity - (Number(item.discount) || 0))}
+                    {formatMoney(Number(item.unit_price) * item.quantity - (Number(item.discount) || 0))}
                   </strong>
                 </div>
               </div>
@@ -428,69 +538,138 @@ export default function POS() {
           <>
             <button className="btn btn-ghost" onClick={() => setTenderOpen(false)}>Cancel</button>
             <button className="btn btn-primary" onClick={submitSale} disabled={submitting}>
-              {submitting ? <Spinner size={16} label="Processing…" /> : <><Receipt size={16} /> Complete sale</>}
+              {submitting
+                ? <Spinner size={16} label="Processing…" />
+                : (useStk ? <><Smartphone size={16} /> Send STK push</> : <><Receipt size={16} /> Complete sale</>)}
             </button>
           </>
         }
       >
-        <div className="tender-summary">
-          <div><Banknote size={18} /><span>Tendered</span><strong>{formatMoney(tendered)}</strong></div>
-          <div className={change < 0 ? 'text-danger' : 'text-emerald'}>
-            <span>Change</span>
-            <strong>{formatMoney(change)}</strong>
+        {useStk ? (
+          <div className="settings-preview">
+            <Smartphone size={16} /> An M-Pesa prompt for <strong>{formatMoney(totals.total)}</strong> will be sent to the customer's phone.
+            The sale is saved now and the payment is recorded automatically when the customer approves.
           </div>
-        </div>
-        <div className="payment-rows">
-          {payments.map((payment, index) => (
-            <div className="payment-row" key={index}>
-              <label className="field">
-                <span>Method</span>
-                <select value={payment.method} onChange={(event) => updatePayment(index, 'method', event.target.value)}>
-                  {METHODS.map((method) => <option key={method} value={method}>{METHOD_LABELS[method]}</option>)}
-                </select>
+        ) : (
+          <>
+            <div className="tender-summary">
+              <div><Banknote size={18} /><span>Tendered</span><strong>{formatMoney(tendered)}</strong></div>
+              <div className={change < 0 ? 'text-danger' : 'text-emerald'}>
+                <span>Change</span>
+                <strong>{formatMoney(change)}</strong>
+              </div>
+            </div>
+            <div className="payment-rows">
+              {payments.map((payment, index) => (
+                <div className="payment-row" key={index}>
+                  <label className="field">
+                    <span>Method</span>
+                    <select value={payment.method} onChange={(event) => updatePayment(index, 'method', event.target.value)}>
+                      {METHODS.map((method) => <option key={method} value={method}>{METHOD_LABELS[method]}</option>)}
+                    </select>
+                  </label>
+                  <label className="field">
+                    <span>Amount (KSh)</span>
+                    <input type="number" min="0" step="0.01" value={payment.amount} onChange={(event) => updatePayment(index, 'amount', event.target.value)} />
+                  </label>
+                  {payment.method === 'MPESA' && (
+                    <label className="field">
+                      <span>M-Pesa reference <em>*</em></span>
+                      <input value={payment.reference} placeholder="e.g. QL7X8A2B1C" onChange={(event) => updatePayment(index, 'reference', event.target.value)} />
+                    </label>
+                  )}
+                  {payments.length > 1 && (
+                    <button className="btn btn-icon danger-icon" onClick={() => setPayments((current) => current.filter((_, position) => position !== index))} aria-label="Remove payment">
+                      <Trash2 size={16} />
+                    </button>
+                  )}
+                </div>
+              ))}
+            </div>
+            <div className="tender-actions">
+              <button className="btn btn-secondary btn-sm" onClick={() => { setPayments((current) => [...current, { method: 'CASH', amount: '', reference: '' }]); setAmountTouched(true); }}>
+                <Plus size={15} /> Add another payment
+              </button>
+              {payments.length === 1 && !amountTouched && <span className="muted">Amount filled automatically — edit to split payment.</span>}
+            </div>
+            <div className="credit-toggle">
+              <label className="check-inline">
+                <input type="checkbox" checked={creditSale} onChange={(e) => setCreditSale(e.target.checked)} />
+                <strong>Sale on credit</strong> — record part or no payment now, collect later
               </label>
-              <label className="field">
-                <span>Amount (KSh)</span>
-                <input type="number" min="0" step="0.01" value={payment.amount} onChange={(event) => updatePayment(index, 'amount', event.target.value)} />
-              </label>
-              {payment.method === 'MPESA' && (
-                <label className="field">
-                  <span>M-Pesa reference <em>*</em></span>
-                  <input value={payment.reference} placeholder="e.g. QL7X8A2B1C" onChange={(event) => updatePayment(index, 'reference', event.target.value)} />
-                </label>
-              )}
-              {payments.length > 1 && (
-                <button className="btn btn-icon danger-icon" onClick={() => setPayments((current) => current.filter((_, position) => position !== index))} aria-label="Remove payment">
-                  <Trash2 size={16} />
-                </button>
+              {creditSale && (
+                <>
+                  <div className="form-grid">
+                    <label className="field field-full"><span>Credit note / who owes</span><input value={creditNote} onChange={(e) => setCreditNote(e.target.value)} placeholder="Optional note" /></label>
+                  </div>
+                  <div className="credit-balance">Balance due now: <strong>{formatMoney(round2(Math.max(0, totals.total - tendered)))}</strong></div>
+                </>
               )}
             </div>
-          ))}
-        </div>
-        <div className="tender-actions">
-          <button className="btn btn-secondary btn-sm" onClick={() => { setPayments((current) => [...current, { method: 'CASH', amount: '', reference: '' }]); setAmountTouched(true); }}>
-            <Plus size={15} /> Add another payment
-          </button>
-          {payments.length === 1 && !amountTouched && <span className="muted">Amount filled automatically — edit to split payment.</span>}
-        </div>
-        <div className="credit-toggle">
-          <label className="check-inline">
-            <input type="checkbox" checked={creditSale} onChange={(e) => setCreditSale(e.target.checked)} />
-            <strong>Sale on credit</strong> — record part or no payment now, collect later
-          </label>
-          {creditSale && (
-            <>
-              <div className="form-grid">
-                <label className="field field-full"><span>Credit note / who owes</span><input value={creditNote} onChange={(e) => setCreditNote(e.target.value)} placeholder="Optional note" /></label>
-              </div>
-              <div className="credit-balance">Balance due now: <strong>{formatMoney(round2(Math.max(0, totals.total - tendered)))}</strong></div>
-            </>
-          )}
-        </div>
-        {!creditSale && tendered + 0.005 < totals.total && (
-          <div className="form-error"><AlertTriangle size={16} /> Short by {formatMoney(round2(totals.total - tendered))}</div>
+            {!creditSale && tendered + 0.005 < totals.total && (
+              <div className="form-error"><AlertTriangle size={16} /> Short by {formatMoney(round2(totals.total - tendered))}</div>
+            )}
+          </>
+        )}
+
+        {(mpesaConfig.stk_enabled && mpesaConfig.configured) && (
+          <div className="stk-section">
+            <label className="check-inline">
+              <input type="checkbox" checked={stkPush} onChange={(event) => setStkPush(event.target.checked)} />
+              <strong>Send M-Pesa STK push</strong> — customer pays at the till
+            </label>
+            {stkPush && (
+              <label className="field">
+                <span>Customer M-Pesa phone <em>*</em></span>
+                <input value={stkPhone} onChange={(event) => setStkPhone(event.target.value)} placeholder="0712345678" inputMode="tel" />
+              </label>
+            )}
+          </div>
         )}
       </Modal>
+
+      <Modal
+        open={Boolean(portionProduct)}
+        onClose={() => setPortionProduct(null)}
+        title={portionProduct?.name || 'Choose portion'}
+        subtitle="Select a portion size to add to the sale"
+        size="sm"
+        footer={<button className="btn btn-ghost" onClick={() => setPortionProduct(null)}>Cancel</button>}
+      >
+        <div className="portion-options">
+          {getPortions(portionProduct).map((portion, index) => (
+            <button
+              key={`${portion.name}-${index}`}
+              type="button"
+              className="portion-choice"
+              onClick={() => {
+                addCartLine(portionProduct, {
+                  unitPrice: portionPrice(portionProduct, portion),
+                  portionName: portion.name
+                });
+                setPortionProduct(null);
+              }}
+            >
+              <strong>{portion.name}</strong>
+              <span className="product-price">{formatMoney(portionPrice(portionProduct, portion))}</span>
+            </button>
+          ))}
+        </div>
+      </Modal>
+
+      {pendingStk && (
+        <div className="card stk-pending">
+          <Clock size={20} />
+          <div>
+            <strong>Waiting for M-Pesa payment…</strong>
+            <p className="muted">
+              Invoice {pendingStk.invoiceNo} · STK push sent to {pendingStk.phone} for {formatMoney(pendingStk.amount)}.
+              The receipt will appear automatically once payment is confirmed.
+            </p>
+          </div>
+          <button className="btn btn-secondary btn-sm" onClick={() => checkPendingPayment(pendingStk.saleId)}>Check status</button>
+        </div>
+      )}
 
       {receiptSaleId && (
         <SaleReceipt

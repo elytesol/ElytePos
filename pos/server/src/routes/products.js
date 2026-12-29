@@ -13,6 +13,57 @@ const SELECT = `
   LEFT JOIN suppliers s ON s.id = p.supplier_id
 `;
 
+export function formatProduct(row) {
+  if (!row) return row;
+  let portions = [];
+  const raw = typeof row.portions === 'string' ? row.portions : (row.portions ?? '[]');
+  try {
+    const parsed = JSON.parse(raw);
+    if (Array.isArray(parsed)) portions = parsed;
+  } catch {
+    portions = [];
+  }
+  return {
+    ...row,
+    image_url: row.image_url || '',
+    is_portioned: row.is_portioned ? 1 : 0,
+    portions
+  };
+}
+
+export function validatePortions(value) {
+  if (value === undefined || value === null || value === '') return [];
+  let parsed = value;
+  if (typeof parsed === 'string') {
+    try { parsed = JSON.parse(parsed); }
+    catch { throw new AppError('portions must be a valid JSON array', 400, 'VALIDATION'); }
+  }
+  if (!Array.isArray(parsed)) throw new AppError('portions must be an array', 400, 'VALIDATION');
+  if (parsed.length > 10) throw new AppError('portions can contain at most 10 options', 400, 'VALIDATION');
+  return parsed.map((portion, index) => {
+    if (!portion || typeof portion !== 'object' || Array.isArray(portion)) {
+      throw new AppError(`portions[${index}] must be an object`, 400, 'VALIDATION');
+    }
+    const name = String(portion.name ?? '').trim();
+    if (!name || name.length > 60) {
+      throw new AppError(`portions[${index}].name is required (max 60 characters)`, 400, 'VALIDATION');
+    }
+    const multiplier = Number(portion.multiplier);
+    if (!Number.isFinite(multiplier) || multiplier <= 0) {
+      throw new AppError(`portions[${index}].multiplier must be a positive number`, 400, 'VALIDATION');
+    }
+    const out = { name, multiplier: money(multiplier) };
+    if (portion.price !== undefined && portion.price !== null && portion.price !== '') {
+      const price = Number(portion.price);
+      if (!Number.isFinite(price) || price < 0) {
+        throw new AppError(`portions[${index}].price must be a non-negative number`, 400, 'VALIDATION');
+      }
+      out.price = money(price);
+    }
+    return out;
+  });
+}
+
 function validateProduct(body, partial = false) {
   const out = {};
   const required = ['name', 'sku', 'selling_price'];
@@ -26,13 +77,21 @@ function validateProduct(body, partial = false) {
   const map = {
     sku: 'sku', barcode: 'barcode', name: 'name', category_id: 'category_id', supplier_id: 'supplier_id',
     unit: 'unit', cost_price: 'cost_price', selling_price: 'selling_price', stock_quantity: 'stock_quantity',
-    reorder_level: 'reorder_level', reorder_quantity: 'reorder_quantity', description: 'description'
+    reorder_level: 'reorder_level', reorder_quantity: 'reorder_quantity', description: 'description',
+    image_url: 'image_url'
   };
   for (const [input, column] of Object.entries(map)) {
     if (body[input] !== undefined) out[column] = body[input];
   }
+  if (out.image_url !== undefined) {
+    const url = String(out.image_url ?? '').trim();
+    if (url.length > 2000) throw new AppError('image_url is too long (max 2000 characters)', 400, 'VALIDATION');
+    out.image_url = url;
+  }
   if (body.is_active !== undefined) out.is_active = asBool(body.is_active) ? 1 : 0;
   if (body.track_stock !== undefined) out.track_stock = asBool(body.track_stock) ? 1 : 0;
+  if (body.is_portioned !== undefined) out.is_portioned = asBool(body.is_portioned) ? 1 : 0;
+  if (body.portions !== undefined) out.portions = JSON.stringify(validatePortions(body.portions));
   if (out.cost_price !== undefined) out.cost_price = money(out.cost_price);
   if (out.selling_price !== undefined) out.selling_price = money(out.selling_price);
   if (out.stock_quantity !== undefined) out.stock_quantity = Number(out.stock_quantity) || 0;
@@ -59,7 +118,7 @@ router.get('/', requirePermission('products.read'), asyncHandler(async (req, res
   const where = clauses.length ? `WHERE ${clauses.join(' AND ')}` : '';
   const total = get(`SELECT COUNT(*) AS c FROM products p ${where}`, ...params).c;
   const rows = all(`${SELECT} ${where} ORDER BY c.sort_order, p.name LIMIT ? OFFSET ?`, ...params, limit, offset);
-  res.json({ success: true, data: rows, pagination: { page, limit, total, pages: Math.ceil(total / limit) } });
+  res.json({ success: true, data: rows.map(formatProduct), pagination: { page, limit, total, pages: Math.ceil(total / limit) } });
 }));
 
 router.get('/lookup', requirePermission('products.read'), asyncHandler(async (req, res) => {
@@ -67,7 +126,7 @@ router.get('/lookup', requirePermission('products.read'), asyncHandler(async (re
   if (!sku && !barcode) throw new AppError('sku or barcode is required', 400, 'VALIDATION');
   const product = get(`${SELECT} WHERE p.sku = ? OR (p.barcode <> '' AND p.barcode = ?) LIMIT 1`, sku || '', barcode || '');
   if (!product) throw new AppError('Product not found', 404, 'NOT_FOUND');
-  res.json({ success: true, data: product });
+  res.json({ success: true, data: formatProduct(product) });
 }));
 
 const TEMPLATE_HEADER = 'name,quantity,cost_price,selling_price';
@@ -163,6 +222,9 @@ router.post('/import', requirePermission('products.write'), asyncHandler(async (
         const categoryId = getCategoryId(row.category);
         const unit = row.unit ? String(row.unit).trim() : undefined;
         const sku = row.sku ? String(row.sku).trim() : undefined;
+        const imageUrl = row.image_url !== undefined && row.image_url !== null ? String(row.image_url).trim() : undefined;
+        const isPortioned = row.is_portioned !== undefined && row.is_portioned !== null ? (asBool(row.is_portioned) ? 1 : 0) : undefined;
+        const portionsJson = row.portions !== undefined && row.portions !== null ? JSON.stringify(validatePortions(row.portions)) : undefined;
 
         let product = null;
         if (sku) product = get('SELECT * FROM products WHERE sku = ? AND is_active = 1', sku);
@@ -179,6 +241,9 @@ router.post('/import', requirePermission('products.write'), asyncHandler(async (
           set('reorder_level', reorderLevel);
           set('reorder_quantity', reorderQty);
           set('unit', unit);
+          set('image_url', imageUrl);
+          set('is_portioned', isPortioned);
+          set('portions', portionsJson);
           if (categoryId) set('category_id', categoryId);
 
           const current = branchStockOf(product.id);
@@ -205,10 +270,11 @@ router.post('/import', requirePermission('products.write'), asyncHandler(async (
           if (clash) throw new AppError(`SKU ${finalSku} is already used`, 409, 'DUPLICATE');
           const insert = run(
             `INSERT INTO products (sku, barcode, name, category_id, supplier_id, unit, cost_price, selling_price,
-              stock_quantity, reorder_level, reorder_quantity, track_stock, is_active, description, created_at, updated_at)
-             VALUES (?, '', ?, ?, NULL, ?, ?, ?, ?, ?, ?, 1, 1, '', ?, ?)`,
+              stock_quantity, reorder_level, reorder_quantity, track_stock, is_active, description, image_url,
+              is_portioned, portions, created_at, updated_at)
+             VALUES (?, '', ?, ?, NULL, ?, ?, ?, ?, ?, ?, 1, 1, '', ?, ?, ?, ?, ?)`,
             finalSku, name, categoryId, unit || 'pcs', cost ?? 0, price ?? 0, 0,
-            reorderLevel ?? 0, reorderQty ?? 0, now, now
+            reorderLevel ?? 0, reorderQty ?? 0, imageUrl ?? '', isPortioned ?? 0, portionsJson ?? '[]', now, now
           );
           const productId = Number(insert.lastInsertRowid);
           if (quantity) {
@@ -243,7 +309,7 @@ router.post('/import', requirePermission('products.write'), asyncHandler(async (
 router.get('/:id', requirePermission('products.read'), asyncHandler(async (req, res) => {
   const product = get(`${SELECT} WHERE p.id = ?`, req.params.id);
   if (!product) throw new AppError('Product not found', 404, 'NOT_FOUND');
-  res.json({ success: true, data: product });
+  res.json({ success: true, data: formatProduct(product) });
 }));
 
 router.post('/', requirePermission('products.write'), asyncHandler(async (req, res) => {
@@ -254,12 +320,14 @@ router.post('/', requirePermission('products.write'), asyncHandler(async (req, r
 
   const result = run(
     `INSERT INTO products (sku, barcode, name, category_id, supplier_id, unit, cost_price, selling_price,
-      stock_quantity, reorder_level, reorder_quantity, track_stock, is_active, description, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      stock_quantity, reorder_level, reorder_quantity, track_stock, is_active, description, image_url,
+      is_portioned, portions, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     values.sku, values.barcode ?? '', values.name, values.category_id ?? null, values.supplier_id ?? null,
     values.unit ?? 'pcs', values.cost_price ?? 0, values.selling_price ?? 0, values.stock_quantity ?? 0,
     values.reorder_level ?? 0, values.reorder_quantity ?? 0, values.track_stock ?? 1,
-    values.is_active ?? 1, values.description ?? '', now, now
+    values.is_active ?? 1, values.description ?? '', values.image_url ?? '',
+    values.is_portioned ?? 0, values.portions ?? '[]', now, now
   );
   const id = Number(result.lastInsertRowid);
   const branchId = resolveBranch(req, req.body.branch_id);
@@ -273,7 +341,7 @@ router.post('/', requirePermission('products.write'), asyncHandler(async (req, r
     syncProductStock(id);
   }
   audit(req.user, 'CREATE', 'products', id, values.name);
-  res.status(201).json({ success: true, data: get(`${SELECT} WHERE p.id = ?`, id) });
+  res.status(201).json({ success: true, data: formatProduct(get(`${SELECT} WHERE p.id = ?`, id)) });
 }));
 
 router.put('/:id', requirePermission('products.write'), asyncHandler(async (req, res) => {
@@ -305,7 +373,7 @@ router.put('/:id', requirePermission('products.write'), asyncHandler(async (req,
     }
   }
   audit(req.user, 'UPDATE', 'products', product.id, req.body?.name || product.name);
-  res.json({ success: true, data: get(`${SELECT} WHERE p.id = ?`, product.id) });
+  res.json({ success: true, data: formatProduct(get(`${SELECT} WHERE p.id = ?`, product.id)) });
 }));
 
 router.delete('/:id', requirePermission('products.delete'), asyncHandler(async (req, res) => {

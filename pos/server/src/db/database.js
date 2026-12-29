@@ -37,6 +37,9 @@ export function initDatabase({ dataDir, skipSeed = false } = {}) {
     if (seeded) console.log(`[ElytePOS] Database seeded with Kenyan products at ${dbPath}`);
   }
   syncAllProductStock();
+  run(`INSERT INTO store_settings (id, business_name, address, phone, business_type, updated_at)
+       SELECT 1, COALESCE((SELECT value FROM settings WHERE key='businessName'), '"ElytePOS Bar"'), '', '', 'wines-spirits', ?
+       WHERE NOT EXISTS (SELECT 1 FROM store_settings WHERE id = 1)`, new Date().toISOString());
   console.log(`[ElytePOS] Database ready at ${dbPath}`);
   return db;
 }
@@ -58,7 +61,13 @@ function migrate() {
     ['sales', 'amount_paid', 'REAL NOT NULL DEFAULT 0'],
     ['sales', 'credit_balance', 'REAL NOT NULL DEFAULT 0'],
     ['sales', 'payment_status', "TEXT NOT NULL DEFAULT 'PAID'"],
-    ['sales', 'credit_note', "TEXT NOT NULL DEFAULT ''"]
+    ['sales', 'credit_note', "TEXT NOT NULL DEFAULT ''"],
+    ['sales', 'mpesa_checkout_id', "TEXT NOT NULL DEFAULT ''"],
+    ['sales', 'mpesa_receipt', "TEXT NOT NULL DEFAULT ''"],
+    ['sales', 'mpesa_status', "TEXT NOT NULL DEFAULT 'NONE'"],
+    ['products', 'image_url', "TEXT NOT NULL DEFAULT ''"],
+    ['products', 'is_portioned', 'INTEGER NOT NULL DEFAULT 0'],
+    ['products', 'portions', "TEXT NOT NULL DEFAULT '[]'"]
   ];
   for (const [table, column, definition] of newColumns) {
     if (!columnExists(table, column)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`);
