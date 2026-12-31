@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { rateLimit } from 'express-rate-limit';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -209,7 +210,48 @@ router.get('/catalog', (_req, res) => {
   res.json({ success: true, store, categories, products, themes: THEMES });
 });
 
-router.post('/orders', asyncHandler(async (req, res) => {
+router.get('/products/:id', asyncHandler(async (req, res) => {
+  const id = Number(req.params.id);
+  const row = get(
+    `SELECT p.id, p.sku, p.name, p.category_id, p.unit, p.cost_price, p.selling_price, p.stock_quantity,
+            p.image_url, p.is_portioned, p.portions, p.description, c.name AS category_name
+     FROM products p LEFT JOIN categories c ON c.id = p.category_id
+     WHERE p.id = ? AND p.is_active = 1 AND p.stock_quantity > 0`, id
+  );
+  if (!row) throw new AppError('Product not found', 404, 'NOT_FOUND');
+  const product = {
+    ...row,
+    is_portioned: Boolean(row.is_portioned),
+    portions: parsePortions(row),
+    image_url: row.image_url || '',
+    description: row.description || '',
+    category_name: row.category_name || 'General'
+  };
+  const related = all(
+    `SELECT p.id, p.sku, p.name, p.category_id, p.unit, p.selling_price, p.stock_quantity,
+            p.image_url, p.is_portioned, p.portions, p.description, c.name AS category_name
+     FROM products p LEFT JOIN categories c ON c.id = p.category_id
+     WHERE p.is_active = 1 AND p.stock_quantity > 0 AND p.id <> ? AND p.category_id = ?
+     ORDER BY p.name LIMIT 6`, id, row.category_id
+  ).map(r => ({ ...r, is_portioned: Boolean(r.is_portioned), portions: parsePortions(r), image_url: r.image_url || '', description: r.description || '', category_name: r.category_name || 'General' }));
+  res.json({ success: true, data: product, product, related, store: publicStore(ensureStoreSettings()) });
+}));
+
+const storeLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 60, standardHeaders: true, legacyHeaders: false,
+  message: { success: false, message: 'Too many requests. Please try again later.', code: 'RATE_LIMITED' } });
+
+router.post('/orders/lookup', storeLimiter, asyncHandler(async (req, res) => {
+  const orderNo = String(req.body?.order_no || '').trim();
+  const phone = String(req.body?.phone || '').replace(/\D/g, '');
+  if (!orderNo || phone.length < 8) throw new AppError('Order number and phone number are required', 400, 'VALIDATION');
+  const order = loadOrderByNo(orderNo);
+  if (!order || String(order.customer_phone || '').replace(/\D/g, '') !== phone) {
+    throw new AppError('No matching order found for that number', 404, 'NOT_FOUND');
+  }
+  res.json({ success: true, order, items: order.items, events: order.events, store: publicStore(ensureStoreSettings()) });
+}));
+
+router.post('/orders', storeLimiter, asyncHandler(async (req, res) => {
   const body = req.body || {};
   const customerName = String(body.customer_name || '').trim();
   const customerPhone = String(body.customer_phone || '').trim();
@@ -335,6 +377,23 @@ router.post('/orders', asyncHandler(async (req, res) => {
     response.mpesa_till = store.mpesa_till || '';
   }
   res.status(201).json(response);
+}));
+
+router.get('/orders/lookup', storeLimiter, asyncHandler(async (req, res) => {
+  const orderNo = String(req.query.order_no || '').trim();
+  const phone = String(req.query.phone || '').replace(/\D/g, '');
+  if (!orderNo && phone.length < 9) throw new AppError('Enter an order number or a valid phone number', 400, 'VALIDATION');
+  if (orderNo) {
+    const order = loadOrderByNo(orderNo);
+    if (!order || (phone && String(order.customer_phone || '').replace(/\D/g, '') !== phone)) {
+      throw new AppError('No matching order found', 404, 'NOT_FOUND');
+    }
+    return res.json({ success: true, order, items: order.items, events: order.events, store: publicStore(ensureStoreSettings()) });
+  }
+  const rows = all('SELECT * FROM store_orders WHERE REPLACE(customer_phone, " ", "") LIKE ? ORDER BY created_at DESC LIMIT 20', `%${phone}%`)
+    .filter(row => String(row.customer_phone || '').replace(/\D/g, '') === phone);
+  const orders = rows.map(row => loadOrder(row.id));
+  return res.json({ success: true, data: orders, orders, store: publicStore(ensureStoreSettings()) });
 }));
 
 router.get('/orders/:orderNo', asyncHandler(async (req, res) => {

@@ -17,7 +17,7 @@ export default function HeroSlider({ slides, onExplore }) {
   useEffect(() => { setIndex(0); }, [signature]);
   useEffect(() => {
     if (paused || list.length < 2) return undefined;
-    const timer = setInterval(() => setIndex((current) => (current + 1) % list.length), 5500);
+    const timer = setInterval(() => setIndex((current) => (current + 1) % list.length), 6000);
     return () => clearInterval(timer);
   }, [paused, list.length, signature]);
 
@@ -34,14 +34,15 @@ export default function HeroSlider({ slides, onExplore }) {
       onBlur={() => setPaused(false)}
     >
       <div className="store-hero-glow" aria-hidden="true" />
-      <div className="store-hero-inner">
+      <div className="store-hero-grid" aria-hidden="true" />
+      <div className="store-container store-hero-inner">
         <div className="store-hero-copy" key={signature + index}>
           <span className="store-hero-eyebrow">{slide.eyebrow}</span>
           <h1>{slide.title}</h1>
           <p>{slide.text}</p>
           <div className="store-hero-actions">
             <button type="button" className="store-hero-cta" onClick={onExplore}>
-              Browse catalogue <Icon name="arrow" size={17} />
+              Explore the shop <Icon name="arrow" size={17} />
             </button>
             {slide.tag && <span className="store-hero-tag"><Icon name="truck" size={15} /> {slide.tag}</span>}
           </div>
@@ -49,30 +50,35 @@ export default function HeroSlider({ slides, onExplore }) {
         <div className="store-hero-art" aria-hidden="true">
           <span className="store-hero-ring store-hero-ring-one" />
           <span className="store-hero-ring store-hero-ring-two" />
-          <span className="store-hero-art-icon"><Icon name="store" size={38} /></span>
+          <span className="store-hero-ring store-hero-ring-three" />
+          <span className="store-hero-art-icon"><Icon name="store" size={40} /></span>
+          <span className="store-hero-art-label">LIVE STOCK · EASY ORDERING</span>
         </div>
       </div>
-      <div className="store-hero-controls">
-        <button type="button" className="store-hero-arrow" onClick={() => go(-1)} aria-label="Previous slide">
-          <Icon name="left" size={18} />
-        </button>
-        <div className="store-hero-dots" role="tablist" aria-label="Slides">
-          {list.map((item, dotIndex) => (
-            <button
-              key={item.title + dotIndex}
-              type="button"
-              className={`store-hero-dot ${dotIndex === index ? 'active' : ''}`}
-              onClick={() => setIndex(dotIndex)}
-              aria-label={`Go to slide ${dotIndex + 1}`}
-              aria-selected={dotIndex === index}
-              role="tab"
-            />
-          ))}
+      {list.length > 1 && (
+        <div className="store-container store-hero-controls">
+          <button type="button" className="store-hero-arrow" onClick={() => go(-1)} aria-label="Previous slide">
+            <Icon name="left" size={17} />
+          </button>
+          <div className="store-hero-dots" role="tablist" aria-label="Slides">
+            {list.map((item, dotIndex) => (
+              <button
+                key={item.title + dotIndex}
+                type="button"
+                className={`store-hero-dot ${dotIndex === index ? 'active' : ''}`}
+                onClick={() => setIndex(dotIndex)}
+                aria-label={`Go to slide ${dotIndex + 1}`}
+                aria-selected={dotIndex === index}
+                role="tab"
+              />
+            ))}
+          </div>
+          <button type="button" className="store-hero-arrow" onClick={() => go(1)} aria-label="Next slide">
+            <Icon name="right" size={17} />
+          </button>
+          <span className="store-hero-counter">{String(index + 1).padStart(2, '0')} / {String(list.length).padStart(2, '0')}</span>
         </div>
-        <button type="button" className="store-hero-arrow" onClick={() => go(1)} aria-label="Next slide">
-          <Icon name="right" size={18} />
-        </button>
-      </div>
+      )}
     </section>
   );
 }

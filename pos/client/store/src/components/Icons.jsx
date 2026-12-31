@@ -10,21 +10,45 @@ const base = {
   'aria-hidden': true
 };
 
-export function Icon({ name, size = 18, className = '' }) {
-  const props = { ...base, width: size, height: size, className };
+export function Icon({ name, size = 18, className = '', filled = false }) {
+  const props = { ...base, width: size, height: size, className, fill: filled ? 'currentColor' : 'none' };
   switch (name) {
     case 'cart':
-      return <svg {...props}><circle cx="9" cy="20" r="1.4" /><circle cx="18" cy="20" r="1.4" /><path d="M2 3h2.2l2.3 11.2a2 2 0 0 0 2 1.6h8.7a2 2 0 0 0 2-1.6L21 7H5.4" /></svg>;
+      return <svg {...props} fill="none"><circle cx="9" cy="20" r="1.4" /><circle cx="18" cy="20" r="1.4" /><path d="M2 3h2.2l2.3 11.2a2 2 0 0 0 2 1.6h8.7a2 2 0 0 0 2-1.6L21 7H5.4" /></svg>;
     case 'search':
       return <svg {...props}><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>;
     case 'left':
       return <svg {...props}><path d="m15 18-6-6 6-6" /></svg>;
     case 'right':
       return <svg {...props}><path d="m9 18 6-6-6-6" /></svg>;
+    case 'down':
+      return <svg {...props}><path d="m6 9 6 6 6-6" /></svg>;
     case 'check':
       return <svg {...props}><path d="m5 12 4.5 4.5L19 7" /></svg>;
+    case 'check-circle':
+      return <svg {...props}><circle cx="12" cy="12" r="9" /><path d="m8 12.2 2.6 2.6L16 9.5" /></svg>;
     case 'arrow':
       return <svg {...props}><path d="M5 12h14m-6-6 6 6-6 6" /></svg>;
+    case 'heart':
+      return <svg {...props}><path d="M20.3 5.7a5.2 5.2 0 0 0-7.4 0L12 6.6l-.9-.9a5.2 5.2 0 1 0-7.4 7.4L12 21l8.3-7.9a5.2 5.2 0 0 0 0-7.4Z" /></svg>;
+    case 'menu':
+      return <svg {...props}><path d="M4 7h16M4 12h16M4 17h16" /></svg>;
+    case 'user':
+      return <svg {...props}><circle cx="12" cy="8" r="3.6" /><path d="M4.5 20c.6-3.7 3.5-5.6 7.5-5.6s6.9 1.9 7.5 5.6" /></svg>;
+    case 'filter':
+      return <svg {...props}><path d="M3 5h18l-7 8v6l-4 2v-8L3 5Z" /></svg>;
+    case 'grid':
+      return <svg {...props}><rect x="3" y="3" width="7" height="7" rx="1" /><rect x="14" y="3" width="7" height="7" rx="1" /><rect x="3" y="14" width="7" height="7" rx="1" /><rect x="14" y="14" width="7" height="7" rx="1" /></svg>;
+    case 'list':
+      return <svg {...props}><path d="M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01" /></svg>;
+    case 'shield':
+      return <svg {...props}><path d="M12 2.5 20 6v5.5c0 5-3.4 8.8-8 10-4.6-1.2-8-5-8-10V6l8-3.5Z" /><path d="m9 12 2 2 4-4" /></svg>;
+    case 'card':
+      return <svg {...props}><rect x="2.5" y="5" width="19" height="14" rx="2.5" /><path d="M2.5 10h19M6 15h4" /></svg>;
+    case 'mail':
+      return <svg {...props}><rect x="3" y="5" width="18" height="14" rx="2" /><path d="m3.5 6.5 8.5 6 8.5-6" /></svg>;
+    case 'sparkle':
+      return <svg {...props}><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3Z" /><path d="M19 16l.7 1.8L21.5 18l-1.8.7L19 20.5l-.7-1.8L16.5 18l1.8-.2L19 16Z" /></svg>;
     case 'phone':
       return <svg {...props}><path d="M21 16.4v2.6a2 2 0 0 1-2.2 2A18 18 0 0 1 3 5.2 2 2 0 0 1 5 3h2.6a2 2 0 0 1 2 1.7c.1.8.3 1.5.6 2.2a2 2 0 0 1-.5 2.1L8.4 10a14 14 0 0 0 5.6 5.6l1-1.3a2 2 0 0 1 2.1-.5c.7.3 1.4.5 2.2.6a2 2 0 0 1 1.7 2Z" /></svg>;
     case 'pin':

@@ -1,64 +1,78 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { getCatalog, placeOrder, whatsappUrl } from './api.js';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { getCatalog, placeOrder } from './api.js';
 import { getSliderSet, getTheme } from './themes.js';
+import {
+  CART_KEY, WISHLIST_KEY, buildCartLine, cartCount, cartKey, cartSubtotal,
+  clampQuantity, formatQty, loadJson, parseRoute, safeNumber, saveJson, storeUrl
+} from './utils.js';
 import { Icon } from './components/Icons.jsx';
-import HeroSlider from './components/HeroSlider.jsx';
-import ProductCard from './components/ProductCard.jsx';
-import CartDrawer from './components/CartDrawer.jsx';
+import Header from './components/Header.jsx';
+import Footer from './components/Footer.jsx';
+import Breadcrumbs from './components/Breadcrumbs.jsx';
+import HomePage from './components/HomePage.jsx';
+import ShopPage from './components/ShopPage.jsx';
+import ProductPage from './components/ProductPage.jsx';
+import CartPage from './components/CartPage.jsx';
+import CheckoutPage from './components/CheckoutPage.jsx';
+import OrdersPage from './components/OrdersPage.jsx';
 import TrackOrder from './components/TrackOrder.jsx';
+import AboutPage from './components/AboutPage.jsx';
+import CartDrawer from './components/CartDrawer.jsx';
+import ToastStack from './components/ToastStack.jsx';
+import { EmptyState } from './components/Ui.jsx';
 
-const CART_KEY = 'elyte_store_cart';
 const EMPTY_FORM = {
   customer_name: '', customer_phone: '', customer_address: '',
   notes: '', payment_method: 'MPESA', payment_reference: ''
 };
 
-function parseRoute(pathname) {
-  const clean = String(pathname || '/').replace(/\/+$/, '') || '/';
-  const match = /\/track\/([^/]+)$/.exec(clean);
-  if (match) {
-    try { return { view: 'track', orderNo: decodeURIComponent(match[1]) }; }
-    catch { return { view: 'home' }; }
-  }
-  return { view: 'home' };
-}
-
-function loadCart() {
-  try {
-    const parsed = JSON.parse(localStorage.getItem(CART_KEY) || '[]');
-    return Array.isArray(parsed) ? parsed : [];
-  } catch { return []; }
-}
-
 export default function App() {
-  const [route, setRoute] = useState(() => parseRoute(window.location.pathname));
+  const [route, setRoute] = useState(() => parseRoute(window.location.pathname, window.location.search));
   const [store, setStore] = useState({});
   const [categories, setCategories] = useState([]);
   const [products, setProducts] = useState([]);
   const [catalogLoading, setCatalogLoading] = useState(true);
   const [catalogError, setCatalogError] = useState('');
-  const [categoryId, setCategoryId] = useState('all');
-  const [query, setQuery] = useState('');
 
-  const [cart, setCart] = useState(loadCart);
+  const [cart, setCart] = useState(() => loadJson(CART_KEY, []));
+  const [wishlist, setWishlist] = useState(() => loadJson(WISHLIST_KEY, []));
   const [cartOpen, setCartOpen] = useState(false);
-  const [step, setStep] = useState('cart');
   const [form, setForm] = useState(EMPTY_FORM);
   const [submitting, setSubmitting] = useState(false);
   const [checkoutError, setCheckoutError] = useState('');
   const [confirmation, setConfirmation] = useState(null);
+  const [toasts, setToasts] = useState([]);
   const [trackPrompt, setTrackPrompt] = useState(false);
   const [trackInput, setTrackInput] = useState('');
+  const toastId = useRef(0);
+
+  const notify = useCallback((message, type = 'success') => {
+    const id = ++toastId.current;
+    setToasts((current) => [...current.slice(-3), { id, message, type }]);
+    window.setTimeout(() => {
+      setToasts((current) => current.filter((toast) => toast.id !== id));
+    }, 3400);
+  }, []);
 
   const navigate = useCallback((to) => {
-    const url = new URL(to, window.location.origin);
+    const target = storeUrl(to);
+    const url = new URL(target, window.location.origin);
+    const nextRoute = parseRoute(url.pathname, url.search);
     window.history.pushState({}, '', url.pathname + url.search);
-    setRoute(parseRoute(url.pathname));
+    setRoute(nextRoute);
+    setCartOpen(false);
+    setTrackPrompt(false);
+    setCheckoutError('');
+    if (nextRoute.path !== '/store/checkout') setConfirmation(null);
     window.scrollTo(0, 0);
   }, []);
 
   useEffect(() => {
-    const onPopState = () => setRoute(parseRoute(window.location.pathname));
+    const onPopState = () => {
+      setRoute(parseRoute(window.location.pathname, window.location.search));
+      setCartOpen(false);
+      setTrackPrompt(false);
+    };
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
   }, []);
@@ -81,9 +95,8 @@ export default function App() {
 
   useEffect(() => loadCatalog(), [loadCatalog]);
 
-  useEffect(() => {
-    try { localStorage.setItem(CART_KEY, JSON.stringify(cart)); } catch { /* storage unavailable */ }
-  }, [cart]);
+  useEffect(() => saveJson(CART_KEY, cart), [cart]);
+  useEffect(() => saveJson(WISHLIST_KEY, wishlist), [wishlist]);
 
   const theme = useMemo(() => getTheme(store.theme), [store.theme]);
   const slides = useMemo(
@@ -92,10 +105,9 @@ export default function App() {
   );
   const currency = store.currency_symbol || 'KSh';
   const businessName = store.business_name || 'Online Store';
-  const waLink = whatsappUrl(
-    store.whatsapp_number || store.phone,
-    `Hello ${businessName}, I have a question about ordering online.`
-  );
+  const cartItems = cart.filter((line) => line && line.product_id !== undefined && safeNumber(line.quantity) > 0);
+  const totalCartCount = cartCount(cartItems);
+  const cartSubtotalValue = cartSubtotal(cartItems);
 
   const themeVars = {
     '--st-primary': theme.primary,
@@ -115,255 +127,268 @@ export default function App() {
   };
 
   useEffect(() => {
-    document.title = `${businessName} · Online Store`;
+    const pageTitles = {
+      home: businessName,
+      shop: `Shop · ${businessName}`,
+      cart: `Cart · ${businessName}`,
+      checkout: `Checkout · ${businessName}`,
+      orders: `My orders · ${businessName}`,
+      track: `Track order · ${businessName}`,
+      about: `About & contact · ${businessName}`,
+      notfound: `Page not found · ${businessName}`
+    };
+    document.title = `${pageTitles[route.view] || businessName} · Online Store`;
     const meta = document.querySelector('meta[name="theme-color"]');
     if (meta) meta.setAttribute('content', theme.primary);
-  }, [businessName, theme.primary]);
+  }, [businessName, route.view, theme.primary]);
 
-  const addToCart = (item) => {
+  const addToCart = (product, portionName = '', quantity = 1) => {
+    const wanted = clampQuantity(quantity, 999);
+    const key = cartKey(product.id, portionName || '');
+    const stock = product.stock_quantity !== undefined && product.stock_quantity !== null
+      ? Math.max(0, Math.floor(safeNumber(product.stock_quantity, 0)))
+      : null;
+    const existing = cart.find((line) => line.key === key);
+    const already = existing ? safeNumber(existing.quantity) : 0;
+
+    if (stock !== null && stock > 0 && already >= stock) {
+      notify(`Only ${stock} available for ${product.name}`, 'error');
+      return;
+    }
+    const allowed = stock !== null && stock > 0 ? Math.min(wanted, stock - already) : wanted;
+    if (allowed <= 0) return;
+
+    const line = buildCartLine(product, portionName, already + allowed, stock);
     setCart((current) => {
-      const existing = current.find((line) => line.key === item.key);
-      if (existing) {
-        return current.map((line) => line.key === item.key
-          ? { ...line, quantity: Math.round((line.quantity + item.quantity) * 100) / 100 }
-          : line);
-      }
-      return [...current, item];
+      const found = current.some((item) => item.key === key);
+      return found
+        ? current.map((item) => item.key === key ? { ...item, ...line, quantity: safeNumber(item.quantity) + allowed } : item)
+        : [...current, line];
     });
+    if (allowed < wanted) notify(`Added the remaining ${formatQty(allowed)} of ${product.name}`, 'info');
+    else notify(`${product.name} added to cart`);
   };
 
   const updateQty = (key, delta) => {
-    setCart((current) => current
-      .map((line) => line.key === key ? { ...line, quantity: Math.round((line.quantity + delta) * 100) / 100 } : line)
-      .filter((line) => line.quantity > 0));
+    const line = cart.find((item) => item.key === key);
+    if (!line) return;
+    const stock = line.stock_quantity ? Math.max(1, Math.floor(safeNumber(line.stock_quantity, 999))) : 999;
+    const next = Math.round((safeNumber(line.quantity) + safeNumber(delta)) * 100) / 100;
+    if (next <= 0) { removeLine(key); return; }
+    const clamped = Math.min(9999, next);
+    if (clamped > stock) notify(`Only ${stock} available for ${line.product_name}`, 'error');
+    setCart((current) => current.map((item) => item.key === key
+      ? { ...item, quantity: Math.min(stock, clamped) }
+      : item));
   };
 
-  const removeLine = (key) => setCart((current) => current.filter((line) => line.key !== key));
-
-  const openCart = () => {
-    setCheckoutError('');
-    setStep('cart');
-    setCartOpen(true);
+  const setCartQty = (key, value) => {
+    const line = cart.find((item) => item.key === key);
+    if (!line) return;
+    const parsed = Math.round(safeNumber(value, 0));
+    if (parsed <= 0) { removeLine(key); return; }
+    const stock = line.stock_quantity ? Math.max(1, Math.floor(safeNumber(line.stock_quantity, 999))) : 999;
+    if (parsed > stock) notify(`Only ${stock} available for ${line.product_name}`, 'error');
+    setCart((current) => current.map((item) => item.key === key
+      ? { ...item, quantity: Math.min(stock, Math.min(9999, parsed)) }
+      : item));
   };
 
-  const closeCart = () => {
-    setCartOpen(false);
-    setStep('cart');
-    setConfirmation(null);
-    setCheckoutError('');
+  const removeLine = (key) => {
+    const removed = cart.find((line) => line.key === key);
+    setCart((current) => current.filter((line) => line.key !== key));
+    if (removed) notify(`${removed.product_name} removed from cart`, 'info');
+  };
+
+  const toggleWishlist = (id) => {
+    const key = String(id);
+    const exists = wishlist.includes(key);
+    setWishlist((current) => exists ? current.filter((item) => item !== key) : [...current, key]);
+    notify(exists ? 'Removed from wishlist' : 'Saved to wishlist', exists ? 'info' : 'success');
   };
 
   const submitOrder = async () => {
     setCheckoutError('');
+    const name = form.customer_name.trim();
+    const phone = form.customer_phone.trim();
+    const address = form.customer_address.trim();
+    const reference = form.payment_reference.trim().slice(0, 100);
+    const method = form.payment_method === 'CASH_ON_DELIVERY' ? 'CASH_ON_DELIVERY' : 'MPESA';
+
+    if (!name) { setCheckoutError('Please enter your name'); notify('Please enter your name', 'error'); return; }
+    if (phone.replace(/\D/g, '').length < 9) {
+      setCheckoutError('Please enter a valid phone number');
+      notify('Please enter a valid phone number', 'error');
+      return;
+    }
+    if (!address) { setCheckoutError('Please enter a delivery address'); notify('Please enter a delivery address', 'error'); return; }
+    if (!cartItems.length) { setCheckoutError('Your cart is empty'); return; }
+
     setSubmitting(true);
     try {
       const response = await placeOrder({
-        customer_name: form.customer_name.trim(),
-        customer_phone: form.customer_phone.trim(),
-        customer_address: form.customer_address.trim(),
-        notes: form.notes.trim(),
-        payment_method: form.payment_method,
-        payment_reference: form.payment_reference.trim(),
-        items: cart.map((line) => ({
+        customer_name: name,
+        customer_phone: phone,
+        customer_address: address,
+        notes: form.notes.trim().slice(0, 1000),
+        payment_method: method,
+        payment_reference: method === 'MPESA' ? reference : '',
+        items: cartItems.map((line) => ({
           product_id: line.product_id,
-          quantity: line.quantity,
+          quantity: safeNumber(line.quantity),
           ...(line.portion_name ? { portion_name: line.portion_name } : {})
         }))
       });
-      setConfirmation(response);
-      setStep('confirmed');
+      const confirmed = {
+        ...response,
+        customer_name: name,
+        customer_phone: phone,
+        payment_reference: method === 'MPESA' ? reference : ''
+      };
+      setConfirmation(confirmed);
       setCart([]);
       setForm(EMPTY_FORM);
+      notify(`Order ${confirmed.order_no} placed successfully`);
       loadCatalog();
     } catch (err) {
       setCheckoutError(err.message);
+      notify(err.message, 'error');
     } finally {
       setSubmitting(false);
     }
   };
 
-  const filteredProducts = useMemo(() => {
-    const term = query.trim().toLowerCase();
-    return products.filter((product) => {
-      if (categoryId !== 'all' && String(product.category_id) !== String(categoryId)) return false;
-      if (!term) return true;
-      return [product.name, product.category_name, product.description, product.sku]
-        .some((field) => String(field || '').toLowerCase().includes(term));
-    });
-  }, [products, categoryId, query]);
+  const trackPromptForm = (event) => {
+    event.preventDefault();
+    const value = trackInput.trim();
+    if (!value) return;
+    navigate(`/store/track/${encodeURIComponent(value)}`);
+  };
 
-  const cartCount = cart.reduce((sum, line) => sum + Number(line.quantity), 0);
+  const shared = {
+    store, businessName, currency, categories, products,
+    catalogLoading, catalogError, onRetry: loadCatalog,
+    navigate, onAdd: addToCart, wishlist, onToggleWishlist: toggleWishlist,
+    onTrackPrompt: () => { setTrackInput(''); setTrackPrompt(true); }
+  };
 
   return (
     <div className="store-app" style={themeVars} data-theme={theme.id}>
-      <header className="store-header">
-        <div className="store-header-top">
-          <button type="button" className="store-brand" onClick={() => navigate('/store')}>
-            {store.logo_url ? (
-              <img className="store-logo" src={store.logo_url} alt={businessName} />
-            ) : (
-              <span className="store-logo-fallback">{businessName.charAt(0).toUpperCase()}</span>
-            )}
-            <span className="store-brand-text">
-              <strong>{businessName}</strong>
-              {store.tagline && <small>{store.tagline}</small>}
-            </span>
-          </button>
-          <div className="store-header-actions">
-            <button type="button" className="store-header-link" onClick={() => { setTrackInput(''); setTrackPrompt(true); }}>
-              <Icon name="package" size={16} /> Track order
-            </button>
-            {waLink && (
-              <a className="store-wa-header" href={waLink} target="_blank" rel="noreferrer">
-                <Icon name="whatsapp" size={16} /> WhatsApp
-              </a>
-            )}
-            <button type="button" className="store-cart-btn" onClick={openCart}>
-              <Icon name="cart" size={18} /> <span>Cart</span>
-              {cartCount > 0 && <em className="store-cart-count">{cartCount}</em>}
-            </button>
-          </div>
-        </div>
-        {(store.address || store.phone) && (
-          <div className="store-contact-bar">
-            {store.address && <span><Icon name="pin" size={14} /> {store.address}</span>}
-            {store.phone && (
-              <a href={`tel:${store.phone.replace(/\s/g, '')}`}><Icon name="phone" size={14} /> {store.phone}</a>
-            )}
+      <Header
+        store={store}
+        businessName={businessName}
+        currency={currency}
+        products={products}
+        categories={categories}
+        cartCount={totalCartCount}
+        cartSubtotal={cartSubtotalValue}
+        wishlistCount={wishlist.length}
+        route={route}
+        navigate={navigate}
+        onOpenCart={() => setCartOpen(true)}
+        onTrackPrompt={() => { setTrackInput(''); setTrackPrompt(true); }}
+      />
+
+      <main className="store-main">
+        {route.view === 'home' && <HomePage {...shared} slides={slides} />}
+
+        {route.view === 'shop' && (
+          <ShopPage
+            {...shared}
+            route={route}
+          />
+        )}
+
+        {route.view === 'product' && (
+          <ProductPage
+            {...shared}
+            productId={route.productId}
+          />
+        )}
+
+        {route.view === 'cart' && (
+          <CartPage
+            cart={cartItems}
+            store={store}
+            currency={currency}
+            navigate={navigate}
+            onQty={updateQty}
+            onSetQty={setCartQty}
+            onRemove={removeLine}
+          />
+        )}
+
+        {route.view === 'checkout' && (
+          <CheckoutPage
+            cart={cartItems}
+            store={store}
+            businessName={businessName}
+            currency={currency}
+            form={form}
+            setForm={setForm}
+            submitting={submitting}
+            error={checkoutError}
+            confirmation={confirmation}
+            onSubmitOrder={submitOrder}
+            onTrackOrder={(orderNo) => navigate(`/store/track/${encodeURIComponent(orderNo)}`)}
+            navigate={navigate}
+          />
+        )}
+
+        {route.view === 'orders' && (
+          <OrdersPage
+            currency={currency}
+            navigate={navigate}
+            onTrackPrompt={() => { setTrackInput(''); setTrackPrompt(true); }}
+          />
+        )}
+
+        {route.view === 'track' && (
+          <TrackOrder
+            orderNo={route.orderNo}
+            onNavigate={navigate}
+            storeInfo={store}
+          />
+        )}
+
+        {route.view === 'about' && <AboutPage {...shared} />}
+
+        {route.view === 'notfound' && (
+          <div className="store-container store-inner-page">
+            <Breadcrumbs items={[{ label: 'Home', to: '/store' }, { label: 'Page not found' }]} navigate={navigate} />
+            <EmptyState
+              icon="store"
+              title="We couldn't find that page"
+              text="The link may have changed or the page no longer exists."
+              actionLabel="Back to the shop"
+              onAction={() => navigate('/store')}
+            />
           </div>
         )}
-      </header>
+      </main>
 
-      {route.view === 'track' ? (
-        <main className="store-main">
-          <TrackOrder orderNo={route.orderNo} onNavigate={navigate} storeInfo={store} />
-        </main>
-      ) : (
-        <main className="store-main">
-          <HeroSlider slides={slides} onExplore={() => {
-            document.getElementById('store-catalog')?.scrollIntoView({ behavior: 'smooth' });
-          }} />
-
-          {store.about && (
-            <section className="store-about-strip">
-              <div>
-                <span className="store-eyebrow">About us</span>
-                <p>{store.about}</p>
-              </div>
-            </section>
-          )}
-
-          {catalogLoading ? (
-            <div className="store-panel store-loading"><Icon name="clock" size={26} /><p>Loading our catalogue…</p></div>
-          ) : catalogError ? (
-            <div className="store-panel store-loading">
-              <h2>Unable to load the catalogue</h2>
-              <p>{catalogError}</p>
-              <button type="button" className="store-primary-btn" onClick={loadCatalog}>Try again</button>
-            </div>
-          ) : (
-            <section id="store-catalog" className="store-catalog">
-              <div className="store-catalog-head">
-                <div>
-                  <span className="store-eyebrow">Our catalogue</span>
-                  <h2>Browse &amp; order</h2>
-                  <p>{filteredProducts.length} product{filteredProducts.length === 1 ? '' : 's'} available right now</p>
-                </div>
-                <label className="store-search">
-                  <Icon name="search" size={17} />
-                  <input
-                    type="search"
-                    value={query}
-                    onChange={(event) => setQuery(event.target.value)}
-                    placeholder="Search products…"
-                    aria-label="Search products"
-                  />
-                </label>
-              </div>
-
-              <div className="store-category-chips" role="group" aria-label="Filter by category">
-                <button type="button" className={`store-chip ${categoryId === 'all' ? 'active' : ''}`} onClick={() => setCategoryId('all')}>
-                  All <span>{products.length}</span>
-                </button>
-                {categories.map((category) => (
-                  <button
-                    key={category.id}
-                    type="button"
-                    className={`store-chip ${String(categoryId) === String(category.id) ? 'active' : ''}`}
-                    onClick={() => setCategoryId(category.id)}
-                  >
-                    {category.name} <span>{category.product_count}</span>
-                  </button>
-                ))}
-              </div>
-
-              {filteredProducts.length === 0 ? (
-                <div className="store-panel store-loading">
-                  <Icon name="search" size={28} />
-                  <h3>No products found</h3>
-                  <p>Try a different search term or category.</p>
-                  <button type="button" className="store-ghost-btn" onClick={() => { setQuery(''); setCategoryId('all'); }}>Clear filters</button>
-                </div>
-              ) : (
-                <div className="store-product-grid">
-                  {filteredProducts.map((product) => (
-                    <ProductCard key={product.id} product={product} currency={currency} onAdd={addToCart} />
-                  ))}
-                </div>
-              )}
-            </section>
-          )}
-        </main>
-      )}
-
-      <footer className="store-footer">
-        <div>
-          <strong>{businessName}</strong>
-          {store.tagline && <p>{store.tagline}</p>}
-          <div className="store-footer-meta">
-            {store.address && <span><Icon name="pin" size={14} /> {store.address}</span>}
-            {store.phone && <span><Icon name="phone" size={14} /> {store.phone}</span>}
-            {waLink && <a href={waLink} target="_blank" rel="noreferrer"><Icon name="whatsapp" size={14} /> WhatsApp us</a>}
-          </div>
-        </div>
-        <small>Powered by ElytePOS</small>
-      </footer>
+      <Footer {...shared} onTrackPrompt={() => { setTrackInput(''); setTrackPrompt(true); }} />
 
       <CartDrawer
         open={cartOpen}
-        onClose={closeCart}
-        items={cart}
+        onClose={() => setCartOpen(false)}
+        items={cartItems}
         onQty={updateQty}
         onRemove={removeLine}
         currency={currency}
         store={store}
-        step={step}
-        setStep={setStep}
-        form={form}
-        setForm={setForm}
-        submitting={submitting}
-        error={checkoutError}
-        confirmation={confirmation}
-        onSubmitOrder={submitOrder}
-        onTrackOrder={(orderNo) => { closeCart(); navigate(`/store/track/${encodeURIComponent(orderNo)}`); }}
+        navigate={navigate}
       />
+
+      <ToastStack toasts={toasts} onDismiss={(id) => setToasts((current) => current.filter((toast) => toast.id !== id))} />
 
       {trackPrompt && (
         <div className="store-drawer-overlay store-track-overlay" onMouseDown={(event) => { if (event.target === event.currentTarget) setTrackPrompt(false); }}>
-          <form
-            className="store-track-prompt"
-            onSubmit={(event) => {
-              event.preventDefault();
-              const value = trackInput.trim();
-              if (!value) return;
-              setTrackPrompt(false);
-              navigate(`/store/track/${encodeURIComponent(value)}`);
-            }}
-          >
+          <form className="store-track-prompt" onSubmit={trackPromptForm}>
             <button type="button" className="store-icon-btn store-prompt-close" onClick={() => setTrackPrompt(false)} aria-label="Close">
               <Icon name="close" size={18} />
             </button>
-            <Icon name="package" size={30} />
+            <span className="store-empty-icon"><Icon name="package" size={30} /></span>
             <h2>Track your order</h2>
             <p>Enter the order number from your confirmation message.</p>
             <input
@@ -375,6 +400,9 @@ export default function App() {
             />
             <button type="submit" className="store-primary-btn store-submit-btn">
               View order <Icon name="arrow" size={16} />
+            </button>
+            <button type="button" className="store-text-btn" onClick={() => navigate('/store/orders')}>
+              Or look up an order here
             </button>
           </form>
         </div>

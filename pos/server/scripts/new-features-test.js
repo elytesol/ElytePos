@@ -117,6 +117,13 @@ try {
   check('tracking has 4 timestamped events', track.body.events.length === 4, JSON.stringify(track.body.events.map(e => e.status)));
   check('tracking includes WhatsApp links', Boolean(track.body.whatsapp || track.body.store?.whatsapp_number));
 
+  const detail = await call(`/store/products/${prods[0].id}`, { auth: false });
+  check('product detail endpoint', detail.status === 200 && detail.body.product?.id === prods[0].id && Array.isArray(detail.body.related));
+  const lookup = await call('/store/orders/lookup', { method: 'POST', auth: false, body: { order_no: orderNo, phone: '0711222333' } });
+  check('customer order lookup by phone', lookup.status === 200 && lookup.body.order?.order_no === orderNo);
+  const badLookup = await call('/store/orders/lookup', { method: 'POST', auth: false, body: { order_no: orderNo, phone: '0799000000' } });
+  check('customer order lookup rejects wrong phone', badLookup.status === 404);
+
   console.log(`\nALL ${checks} NEW-FEATURE CHECKS PASSED`);
 } catch (error) {
   console.error('\nNEW-FEATURE TEST FAILED:', error.message);

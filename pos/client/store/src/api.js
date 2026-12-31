@@ -42,6 +42,18 @@ export function getOrder(orderNo) {
   return request(`/orders/${encodeURIComponent(orderNo)}`).then(unwrap);
 }
 
+/* Optional endpoints added by the coordinator; callers fall back to catalog / single order lookup. */
+export function getProduct(id) {
+  return request(`/products/${encodeURIComponent(id)}`).then(unwrap);
+}
+
+export function lookupOrders({ order_no = '', phone = '' } = {}) {
+  const params = new URLSearchParams();
+  if (order_no.trim()) params.set('order_no', order_no.trim());
+  if (phone.trim()) params.set('phone', phone.trim());
+  return request(`/orders/lookup?${params.toString()}`).then(unwrap);
+}
+
 export function formatMoney(value, symbol = 'KSh') {
   const amount = Number(value) || 0;
   return `${symbol} ${amount.toLocaleString('en-KE', {
