@@ -7,8 +7,8 @@ const EDITION_FILE = path.join(__dirname, 'edition.json');
 
 export const GENERAL_EDITION = {
   edition: 'general',
-  businessName: 'ElytePOS Bar',
-  businessType: 'wines-spirits',
+  businessName: 'TenWi Boutique',
+  businessType: 'boutique',
   singleAdminOnly: false,
   adminUsername: 'admin',
   adminPassword: 'admin123'

@@ -73,7 +73,7 @@ export const THEMES = [
     fontBody: "'Segoe UI', system-ui, -apple-system, sans-serif",
     headingTransform: 'none',
     cardRadius: '22px',
-    suitableFor: ['restaurant', 'pharmacy', 'general']
+    suitableFor: ['boutique', 'restaurant', 'pharmacy', 'general']
   },
   {
     id: 'mono',
@@ -120,6 +120,11 @@ export const SLIDER_SETS = {
     { eyebrow: 'Care you can count on', title: 'Health Essentials Delivered Discreetly', text: 'Browse everyday wellness and pharmacy essentials with clear prices and simple ordering.', tag: 'Discreet delivery' },
     { eyebrow: 'Always within reach', title: 'Care at Your Doorstep', text: 'Order online with M-Pesa or cash on delivery and follow your order until it arrives.', tag: 'Live order tracking' },
     { eyebrow: 'Trusted service', title: 'Simple, Reliable, Fast', text: 'Check current stock, place your order and receive updates every step of the way.', tag: 'Every step tracked' }
+  ],
+  boutique: [
+    { eyebrow: 'TenWi Boutique · New Season', title: 'Dresses Worth Keeping', text: 'Handpicked silhouettes, soft fabrics and timeless pieces curated for the way you dress every day.', tag: 'Local & nationwide delivery', image: '/store/images/dress-blue.jpg' },
+    { eyebrow: 'The Finishing Touches', title: 'Bags, Heels & Little Luxuries', text: 'Complete every look with our edit of leather totes, statement jewellery and signature scents.', tag: 'Pay with M-Pesa', image: '/store/images/handbag-tan.jpg' },
+    { eyebrow: 'Curated With Care', title: 'Your Style, Delivered', text: 'Shop live boutique stock from your phone, order in minutes and follow your parcel to your door.', tag: 'Live stock · Order tracking', image: '/store/images/fashion-hero.jpg' }
   ],
   general: [
     { eyebrow: 'Shop online', title: 'Browse Our Catalogue & Order Online', text: 'Discover our latest stock, add items to your cart and choose M-Pesa or cash on delivery.', tag: 'Fast local delivery' },

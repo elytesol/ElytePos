@@ -8,11 +8,9 @@ export default function Header({
   navigate, onOpenCart, onTrackPrompt
 }) {
   const [mobileOpen, setMobileOpen] = useState(false);
-  const [catOpen, setCatOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
   const searchRef = useRef(null);
-  const catRef = useRef(null);
 
   const waLink = whatsappUrl(
     store?.whatsapp_number || store?.phone,
@@ -21,7 +19,6 @@ export default function Header({
 
   useEffect(() => {
     setMobileOpen(false);
-    setCatOpen(false);
     setSearchOpen(false);
   }, [route.path, route.search]);
 
@@ -29,13 +26,11 @@ export default function Header({
     const onKey = (event) => {
       if (event.key === 'Escape') {
         setMobileOpen(false);
-        setCatOpen(false);
         setSearchOpen(false);
       }
     };
     const onDocClick = (event) => {
       if (searchRef.current && !searchRef.current.contains(event.target)) setSearchOpen(false);
-      if (catRef.current && !catRef.current.contains(event.target)) setCatOpen(false);
     };
     document.addEventListener('keydown', onKey);
     document.addEventListener('mousedown', onDocClick);
@@ -122,38 +117,10 @@ export default function Header({
             <button type="button" className={`store-nav-link ${isActive('/store/shop') ? 'active' : ''}`} onClick={() => navigate('/store/shop')}>
               Shop
             </button>
-            <div className="store-nav-dropdown" ref={catRef}>
-              <button
-                type="button"
-                className={`store-nav-link ${route.view === 'shop' && route.params.get('category') ? 'active' : ''}`}
-                onClick={() => setCatOpen((open) => !open)}
-                aria-expanded={catOpen}
-                aria-haspopup="menu"
-              >
-                Categories <Icon name="down" size={14} />
-              </button>
-              {catOpen && (
-                <div className="store-dropdown" role="menu">
-                  <button type="button" role="menuitem" onClick={() => { setCatOpen(false); navigate('/store/shop'); }}>
-                    All products <span>{products.length}</span>
-                  </button>
-                  {(categories || []).map((category) => (
-                    <button
-                      key={category.id}
-                      type="button"
-                      role="menuitem"
-                      onClick={() => navigate(`/store/shop?category=${encodeURIComponent(category.id)}`)}
-                    >
-                      {category.name} <span>{category.product_count}</span>
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
             <button type="button" className={`store-nav-link ${route.view === 'about' ? 'active' : ''}`} onClick={() => navigate('/store/about')}>
               About
             </button>
-            <button type="button" className={`store-nav-link ${route.path === '/store/contact' ? 'active' : ''}`} onClick={() => navigate('/store/contact')}>
+            <button type="button" className={`store-nav-link ${route.view === 'contact' ? 'active' : ''}`} onClick={() => navigate('/store/contact')}>
               Contact
             </button>
           </nav>
@@ -238,17 +205,28 @@ export default function Header({
           <nav className="store-mobile-menu" aria-label="Mobile navigation">
             <button type="button" onClick={() => navigate('/store')}><Icon name="store" size={16} /> Home</button>
             <button type="button" onClick={() => navigate('/store/shop')}><Icon name="grid" size={16} /> Shop all</button>
-            {(categories || []).map((category) => (
-              <button key={category.id} type="button" className="store-mobile-sub" onClick={() => navigate(`/store/shop?category=${encodeURIComponent(category.id)}`)}>
-                {category.name} <span>{category.product_count}</span>
-              </button>
-            ))}
             <div className="store-mobile-divider" />
             <button type="button" onClick={() => navigate('/store/orders')}><Icon name="user" size={16} /> My orders</button>
-            <button type="button" onClick={() => navigate('/store/about')}><Icon name="pin" size={16} /> About &amp; contact</button>
+            <button type="button" onClick={() => navigate('/store/about')}><Icon name="store" size={16} /> About us</button>
+            <button type="button" onClick={() => navigate('/store/contact')}><Icon name="pin" size={16} /> Contact us</button>
             {waLink && <a href={waLink} target="_blank" rel="noreferrer"><Icon name="whatsapp" size={16} /> Chat on WhatsApp</a>}
           </nav>
         )}
+        <nav className="store-mobile-bottom-nav" aria-label="Quick navigation">
+          <button type="button" className={route.view === 'home' ? 'active' : ''} onClick={() => navigate('/store')}>
+            <Icon name="store" size={19} /><span>Home</span>
+          </button>
+          <button type="button" className={route.view === 'shop' || route.view === 'product' ? 'active' : ''} onClick={() => navigate('/store/shop')}>
+            <Icon name="grid" size={19} /><span>Shop</span>
+          </button>
+          <button type="button" className={route.view === 'orders' || route.view === 'track' ? 'active' : ''} onClick={() => navigate('/store/orders')}>
+            <Icon name="package" size={19} /><span>Orders</span>
+          </button>
+          <button type="button" onClick={onOpenCart}>
+            <Icon name="cart" size={19} />
+            <span>Cart{cartCount > 0 ? ` (${Math.round(cartCount)})` : ''}</span>
+          </button>
+        </nav>
       </header>
     </>
   );

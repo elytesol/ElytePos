@@ -121,9 +121,8 @@ export function parseRoute(pathname, search = '') {
   if (clean === '/cart') return { view: 'cart', path: '/store/cart', params, orderNo: '', productId: '' };
   if (clean === '/checkout') return { view: 'checkout', path: '/store/checkout', params, orderNo: '', productId: '' };
   if (clean === '/orders') return { view: 'orders', path: '/store/orders', params, orderNo: '', productId: '' };
-  if (clean === '/about' || clean === '/contact') {
-    return { view: 'about', path: `/store${clean}`, params, orderNo: '', productId: '' };
-  }
+  if (clean === '/about') return { view: 'about', path: '/store/about', params, orderNo: '', productId: '' };
+  if (clean === '/contact') return { view: 'contact', path: '/store/contact', params, orderNo: '', productId: '' };
 
   const productMatch = /^\/product\/([^/]+)$/.exec(clean);
   if (productMatch) {
@@ -158,6 +157,20 @@ export function loadJson(key, fallback) {
 
 export function saveJson(key, value) {
   try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* storage unavailable */ }
+}
+
+const CATEGORY_IMAGES = {
+  Dresses: '/store/images/dress-floral.jpg',
+  Handbags: '/store/images/handbag-tan.jpg',
+  Shoes: '/store/images/shoes-heels.jpg',
+  Jewellery: '/store/images/jewellery.jpg',
+  Fragrances: '/store/images/perfume.jpg',
+  Outerwear: '/store/images/jacket.jpg',
+  Accessories: '/store/images/accessories.jpg'
+};
+
+export function categoryImage(name) {
+  return CATEGORY_IMAGES[String(name || '').trim()] || '';
 }
 
 export function categoryGradient(index) {

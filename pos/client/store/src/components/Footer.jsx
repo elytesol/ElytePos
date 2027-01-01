@@ -40,7 +40,8 @@ export default function Footer({ store, businessName, categories, navigate, onTr
           <button type="button" onClick={() => navigate('/store/orders')}>My orders</button>
           <button type="button" onClick={onTrackPrompt}>Track an order</button>
           <button type="button" onClick={() => navigate('/store/cart')}>View cart</button>
-          <button type="button" onClick={() => navigate('/store/about')}>About &amp; contact</button>
+          <button type="button" onClick={() => navigate('/store/about')}>About us</button>
+          <button type="button" onClick={() => navigate('/store/contact')}>Contact us</button>
         </div>
 
         <div className="store-footer-col">

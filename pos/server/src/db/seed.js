@@ -1,6 +1,6 @@
 import bcrypt from 'bcryptjs';
 import { DEFAULT_ROLES, DEFAULT_SETTINGS } from '../config/constants.js';
-import { BUSINESS_CATALOGUES, RESTAURANT_PORTIONS } from './catalogs.js';
+import { BUSINESS_CATALOGUES, RESTAURANT_PORTIONS, BOUTIQUE_PRODUCT_IMAGES, TENWI_STORE_CONTENT } from './catalogs.js';
 import { getEdition } from '../config/edition.js';
 import { BEE_HONEY_OPENING_STOCK } from './bee-honey-opening.js';
 
@@ -208,7 +208,7 @@ export function seedDatabase({ run, get, all, now }) {
     run(insertUser, username, fullName, email, phone, passwordHash, roleIds[role], mainBranch?.id ?? null, now, now);
   }
 
-  const businessType = isBeeHoney ? 'bee-honey' : (process.env.ELYTEPOS_BUSINESS_TYPE || 'wines-spirits');
+  const businessType = isBeeHoney ? 'bee-honey' : (process.env.ELYTEPOS_BUSINESS_TYPE || edition.businessType || 'wines-spirits');
   const catalogue = BUSINESS_CATALOGUES[businessType] || null;
   const categoryList = catalogue
     ? catalogue.categories.map((name, index) => [name, `${catalogue.label} catalogue`, index + 1])
@@ -233,8 +233,8 @@ export function seedDatabase({ run, get, all, now }) {
 
   const insertProduct = `INSERT INTO products
     (sku, barcode, name, category_id, supplier_id, unit, cost_price, selling_price, stock_quantity,
-     reorder_level, reorder_quantity, track_stock, is_active, description, created_at, updated_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 1, '', ?, ?)`;
+     reorder_level, reorder_quantity, track_stock, is_active, description, image_url, created_at, updated_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 1, '', ?, ?, ?)`;
   const insertMovement = `INSERT INTO stock_movements
     (product_id, type, quantity, balance_after, unit_cost, reference, note, user_id, branch_id, created_at)
     VALUES (?, 'RECEIPT', ?, ?, ?, 'OPENING STOCK', 'Initial stock on system setup', 1, ?, ?)`;
@@ -254,8 +254,9 @@ export function seedDatabase({ run, get, all, now }) {
       : (isSpirit ? 6 + (index % 4) * 3 : 24 + (index % 7) * 12));
     const sku = `ELY-${String(index + 1).padStart(5, '0')}`;
     const supplierId = supplierIndex === null ? (supplierIds[0] ?? null) : (supplierIds[supplierIndex] ?? null);
+    const imageUrl = BOUTIQUE_PRODUCT_IMAGES[name] || '';
     const result = run(insertProduct, sku, '', name, categoryIds[category], supplierId, unit,
-      cost, price, stock, reorderLevel, reorderQty, now, now);
+      cost, price, stock, reorderLevel, reorderQty, imageUrl, now, now);
     const productId = Number(result.lastInsertRowid);
     if (mainBranch) run(insertBranchStock, mainBranch.id, productId, stock, now);
     run(insertMovement, productId, stock, stock, cost, mainBranch?.id ?? null, now);
@@ -278,13 +279,21 @@ export function seedDatabase({ run, get, all, now }) {
        ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`,
     JSON.stringify(Boolean(edition.requireShift || isBeeHoney)), now);
 
+  const storeDefaults = businessType === 'boutique' ? TENWI_STORE_CONTENT : {
+    business_name: edition.businessName,
+    tagline: 'Freshly prepared, delivered to your door',
+    about: 'Order online from our live menu and track every step of your delivery.',
+    theme: 'emerald',
+    slider_style: 'classic',
+    delivery_fee: 0
+  };
   run(`INSERT INTO store_settings (id, business_name, tagline, about, address, phone, email, theme, slider_style, business_type, whatsapp_number, delivery_fee, updated_at)
-       VALUES (1, ?, ?, ?, ?, ?, ?, 'emerald', 'classic', ?, ?, 0, ?)
+       VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT(id) DO NOTHING`,
-    edition.businessName, 'Freshly prepared, delivered to your door',
-    'Order online from our live menu and track every step of your delivery.',
+    storeDefaults.business_name, storeDefaults.tagline, storeDefaults.about,
     DEFAULT_SETTINGS.address, DEFAULT_SETTINGS.phone, DEFAULT_SETTINGS.email,
-    businessType, DEFAULT_SETTINGS.phone, now);
+    storeDefaults.theme, storeDefaults.slider_style, businessType,
+    DEFAULT_SETTINGS.phone, storeDefaults.delivery_fee, now);
 
   run('INSERT INTO audit_log (user_id, username, action, entity, entity_id, details, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
     1, 'admin', 'SYSTEM', 'SETUP', 'database', 'Initial seed data loaded', now);

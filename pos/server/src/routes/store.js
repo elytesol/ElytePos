@@ -54,7 +54,7 @@ export const THEMES = [
     primary: '#be185d',
     accent: '#f472b6',
     background: '#fff5f8',
-    suitableFor: ['restaurant', 'pharmacy', 'general']
+    suitableFor: ['boutique', 'restaurant', 'pharmacy', 'general']
   },
   {
     id: 'mono',

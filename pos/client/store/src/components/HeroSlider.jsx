@@ -47,12 +47,18 @@ export default function HeroSlider({ slides, onExplore }) {
             {slide.tag && <span className="store-hero-tag"><Icon name="truck" size={15} /> {slide.tag}</span>}
           </div>
         </div>
-        <div className="store-hero-art" aria-hidden="true">
-          <span className="store-hero-ring store-hero-ring-one" />
-          <span className="store-hero-ring store-hero-ring-two" />
-          <span className="store-hero-ring store-hero-ring-three" />
-          <span className="store-hero-art-icon"><Icon name="store" size={40} /></span>
-          <span className="store-hero-art-label">LIVE STOCK · EASY ORDERING</span>
+        <div className={`store-hero-art ${slide.image ? 'store-hero-art-photo' : ''}`} aria-hidden="true">
+          {slide.image ? (
+            <img src={slide.image} alt="" className="store-hero-photo" />
+          ) : (
+            <>
+              <span className="store-hero-ring store-hero-ring-one" />
+              <span className="store-hero-ring store-hero-ring-two" />
+              <span className="store-hero-ring store-hero-ring-three" />
+              <span className="store-hero-art-icon"><Icon name="store" size={40} /></span>
+            </>
+          )}
+          <span className="store-hero-art-label">{slide.image ? 'TENWI · CURATED STYLE' : 'LIVE STOCK · EASY ORDERING'}</span>
         </div>
       </div>
       {list.length > 1 && (

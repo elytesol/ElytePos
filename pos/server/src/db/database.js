@@ -37,8 +37,10 @@ export function initDatabase({ dataDir, skipSeed = false } = {}) {
     if (seeded) console.log(`[ElytePOS] Database seeded with Kenyan products at ${dbPath}`);
   }
   syncAllProductStock();
-  run(`INSERT INTO store_settings (id, business_name, address, phone, business_type, updated_at)
-       SELECT 1, COALESCE((SELECT value FROM settings WHERE key='businessName'), '"ElytePOS Bar"'), '', '', 'wines-spirits', ?
+  run(`INSERT INTO store_settings (id, business_name, tagline, about, address, phone, email, theme, slider_style, business_type, whatsapp_number, delivery_fee, updated_at)
+       SELECT 1, COALESCE((SELECT value FROM settings WHERE key='businessName'), 'TenWi Boutique'),
+              'Curated fashion, accessories and little luxuries — delivered to your door', '', '', '', '',
+              'rose', 'boutique', 'boutique', '', 300, ?
        WHERE NOT EXISTS (SELECT 1 FROM store_settings WHERE id = 1)`, new Date().toISOString());
   console.log(`[ElytePOS] Database ready at ${dbPath}`);
   return db;

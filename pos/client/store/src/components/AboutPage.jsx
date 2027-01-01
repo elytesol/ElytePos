@@ -1,65 +1,62 @@
-import { formatMoney, whatsappUrl } from '../api.js';
 import { Icon } from './Icons.jsx';
 import Breadcrumbs from './Breadcrumbs.jsx';
 
-export default function AboutPage({ store, businessName, currency, navigate }) {
-  const waLink = whatsappUrl(store?.whatsapp_number || store?.phone, `Hello ${businessName}, I have a question.`);
-  const phoneHref = store?.phone ? `tel:${String(store.phone).replace(/\s/g, '')}` : '';
-
+export default function AboutPage({ store, businessName, navigate }) {
   return (
     <>
-      <Breadcrumbs items={[{ label: 'Home', to: '/store' }, { label: 'About & contact' }]} navigate={navigate} />
+      <Breadcrumbs items={[{ label: 'Home', to: '/store' }, { label: 'About us' }]} navigate={navigate} />
       <div className="store-container store-inner-page">
         <div className="store-about-hero">
           <span className="store-eyebrow">Our story</span>
           <h1>About {businessName}</h1>
-          <p>{store?.tagline || 'Quality products, straightforward prices and dependable local delivery.'}</p>
+          <p>{store?.tagline || 'Curated fashion, accessories and little luxuries, delivered with care.'}</p>
+        </div>
+
+        <div className="store-about-lookbook" aria-label="TenWi Boutique lookbook">
+          <img src="/store/images/clothing-rack.jpg" alt="Curated clothing rail at TenWi Boutique" loading="lazy" />
+          <img src="/store/images/accessories.jpg" alt="Boutique accessories edit" loading="lazy" />
+          <img src="/store/images/model.jpg" alt="TenWi Boutique seasonal style" loading="lazy" />
         </div>
 
         <div className="store-about-page-grid">
           <section className="store-panel">
-            <h2>Who we are</h2>
+            <h2>A boutique built around your style</h2>
             <p className="store-about-body">
-              {store?.about || `Welcome to ${businessName}. We bring our shelves online so you can browse live stock,
-              choose your preferred portions and place an order in minutes — with M-Pesa or cash on delivery.`}
+              {store?.about ||
+                `${businessName} is a curated fashion boutique bringing together flattering dresses,
+                everyday bags, footwear, jewellery and fragrances in one convenient online shop.
+                Every piece in our collection is chosen for quality, fit and versatility — so getting
+                dressed feels effortless.`}
+            </p>
+            <p className="store-about-body">
+              Our online shop is connected directly to the boutique's live stock. What you see here is
+              what is on our rails right now: no waiting for stock checks, no expired listings, and
+              straightforward prices in Kenya Shillings.
             </p>
             <div className="store-about-highlights">
-              <div><Icon name="refresh" size={18} /><strong>Live stock</strong><small>What you see is what is available</small></div>
-              <div><Icon name="truck" size={18} /><strong>Local delivery</strong><small>{Number(store?.delivery_fee) > 0 ? `${formatMoney(store.delivery_fee, currency)} flat delivery fee` : 'Delivery arranged to your address'}</small></div>
-              <div><Icon name="card" size={18} /><strong>Flexible payment</strong><small>M-Pesa or cash on delivery</small></div>
-              <div><Icon name="package" size={18} /><strong>Order tracking</strong><small>Follow every stage to your door</small></div>
+              <div><Icon name="store" size={18} /><strong>Curated edit</strong><small>Handpicked pieces, renewed each season</small></div>
+              <div><Icon name="refresh" size={18} /><strong>Live availability</strong><small>Only items currently in stock are listed</small></div>
+              <div><Icon name="truck" size={18} /><strong>Doorstep delivery</strong><small>Carefully packed and delivered to your address</small></div>
+              <div><Icon name="card" size={18} /><strong>Easy payment</strong><small>M-Pesa or cash on delivery</small></div>
             </div>
-            <button type="button" className="store-primary-btn" onClick={() => navigate('/store/shop')}>
-              Browse the shop <Icon name="arrow" size={16} />
-            </button>
+            <div className="store-contact-links">
+              <button type="button" className="store-primary-btn" onClick={() => navigate('/store/shop')}>
+                Explore the collection <Icon name="arrow" size={16} />
+              </button>
+              <button type="button" className="store-text-btn" onClick={() => navigate('/store/contact')}>
+                Get in touch <Icon name="right" size={15} />
+              </button>
+            </div>
           </section>
 
-          <section className="store-panel store-contact-panel">
-            <h2>Contact &amp; support</h2>
-            <p className="store-muted">Questions about a product or an existing order? Reach out and we will be glad to help.</p>
-            <div className="store-contact-list">
-              {store?.address && (
-                <div><span className="store-contact-icon"><Icon name="pin" size={18} /></span><div><strong>Find us</strong><p>{store.address}</p></div></div>
-              )}
-              {phoneHref && (
-                <div><span className="store-contact-icon"><Icon name="phone" size={18} /></span><div><strong>Phone</strong><p><a href={phoneHref}>{store.phone}</a></p></div></div>
-              )}
-              {waLink && (
-                <div><span className="store-contact-icon"><Icon name="whatsapp" size={18} /></span><div><strong>WhatsApp</strong><p><a href={waLink} target="_blank" rel="noreferrer">Chat with our team</a></p></div></div>
-              )}
-              {store?.email && (
-                <div><span className="store-contact-icon"><Icon name="mail" size={18} /></span><div><strong>Email</strong><p><a href={`mailto:${store.email}`}>{store.email}</a></p></div></div>
-              )}
-            </div>
-            {waLink && (
-              <a className="store-wa-btn store-wa-full" href={waLink} target="_blank" rel="noreferrer">
-                <Icon name="whatsapp" size={17} /> Message us on WhatsApp
-              </a>
-            )}
-            <div className="store-contact-links">
-              <button type="button" className="store-ghost-btn" onClick={() => navigate('/store/orders')}>My orders</button>
-              <button type="button" className="store-text-btn" onClick={() => navigate('/store/shop')}>Shop all products <Icon name="right" size={15} /></button>
-            </div>
+          <section className="store-panel store-about-values">
+            <h2>How TenWi works</h2>
+            <ol className="store-about-steps">
+              <li><span>01</span><div><strong>Browse the edit</strong><p>Filter by category, price or style and view each piece up close with real photos and clear pricing.</p></div></li>
+              <li><span>02</span><div><strong>Add to your bag</strong><p>Choose your favourites and review your basket at any time before checking out.</p></div></li>
+              <li><span>03</span><div><strong>Pay your way</strong><p>Complete your order with M-Pesa or cash on delivery and receive your order number instantly.</p></div></li>
+              <li><span>04</span><div><strong>Track to your door</strong><p>Follow your parcel from Pending to Delivered and chat with us on WhatsApp whenever you need.</p></div></li>
+            </ol>
           </section>
         </div>
       </div>

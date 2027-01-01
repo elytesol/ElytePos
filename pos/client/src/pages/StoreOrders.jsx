@@ -40,6 +40,7 @@ const THEME_OPTIONS = [
 ];
 
 const BUSINESS_TYPES = [
+  { id: 'boutique', label: 'Boutique / Fashion' },
   { id: 'wines-spirits', label: 'Wines & Spirits' },
   { id: 'restaurant', label: 'Restaurant' },
   { id: 'mini-supermarket', label: 'Mini-Supermarket' },

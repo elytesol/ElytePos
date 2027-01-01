@@ -5,7 +5,58 @@
  */
 import { BEE_HONEY_CATEGORIES, BEE_HONEY_PRODUCTS } from './bee-honey.js';
 
+/** Real boutique photography bundled with the storefront (served at /store/images/*). */
+export const BOUTIQUE_PRODUCT_IMAGES = {
+  'Sunshine Co-ord Set': '/store/images/dress-blue.jpg',
+  'Crimson Flow Gown': '/store/images/dress-floral.jpg',
+  'Midnight Off-Shoulder Dress': '/store/images/dress-evening.jpg',
+  'Crimson Leather Tote': '/store/images/handbag-tan.jpg',
+  'Quilted Chain Shoulder Bag': '/store/images/handbag-black.jpg',
+  'Sculpted Print Heels': '/store/images/shoes-heels.jpg',
+  'Everyday Court Sneakers': '/store/images/sneakers.jpg',
+  'Gold Layered Necklace': '/store/images/necklace.jpg',
+  'Pearl Statement Necklace': '/store/images/jewellery.jpg',
+  'Amber Bloom Eau de Parfum': '/store/images/perfume.jpg',
+  'Noir Oud Parfum': '/store/images/perfume-2.jpg',
+  'Black Leather Biker Jacket': '/store/images/jacket.jpg',
+  'Silk Scarf & Belt Set': '/store/images/accessories.jpg',
+  'TenWi Signature Look': '/store/images/model.jpg'
+};
+
+export const TENWI_STORE_CONTENT = {
+  business_name: 'TenWi Boutique',
+  tagline: 'Curated fashion, accessories and little luxuries — delivered to your door',
+  about: `TenWi Boutique is a curated fashion boutique bringing together flattering dresses, everyday bags,
+footwear, jewellery and signature fragrances in one convenient online shop. Every piece is chosen
+for quality, fit and versatility, so your wardrobe feels effortless. Our storefront is linked live
+to the boutique's stock, which means the pieces you see are the pieces available right now.`,
+  theme: 'rose',
+  slider_style: 'boutique',
+  business_type: 'boutique',
+  delivery_fee: 300
+};
+
 export const BUSINESS_CATALOGUES = {
+  boutique: {
+    label: 'Boutique / Fashion',
+    categories: ['Dresses', 'Handbags', 'Shoes', 'Jewellery', 'Fragrances', 'Outerwear', 'Accessories'],
+    products: [
+      ['Sunshine Co-ord Set', 'Dresses', 'pcs', 2800, 4500, 4, 8],
+      ['Crimson Flow Gown', 'Dresses', 'pcs', 3200, 5200, 4, 8],
+      ['Midnight Off-Shoulder Dress', 'Dresses', 'pcs', 5600, 8900, 2, 6],
+      ['Crimson Leather Tote', 'Handbags', 'pcs', 3000, 4800, 3, 6],
+      ['Quilted Chain Shoulder Bag', 'Handbags', 'pcs', 3500, 5600, 3, 6],
+      ['Sculpted Print Heels', 'Shoes', 'pair', 2400, 3900, 3, 6],
+      ['Everyday Court Sneakers', 'Shoes', 'pair', 2600, 4200, 3, 6],
+      ['Gold Layered Necklace', 'Jewellery', 'pcs', 1400, 2400, 5, 10],
+      ['Pearl Statement Necklace', 'Jewellery', 'set', 1900, 3100, 4, 8],
+      ['Amber Bloom Eau de Parfum', 'Fragrances', 'btl', 4200, 6500, 3, 6],
+      ['Noir Oud Parfum', 'Fragrances', 'btl', 3700, 5800, 3, 6],
+      ['Black Leather Biker Jacket', 'Outerwear', 'pcs', 3400, 5400, 3, 6],
+      ['Silk Scarf & Belt Set', 'Accessories', 'set', 1300, 2100, 5, 10],
+      ['TenWi Signature Look', 'Accessories', 'pcs', 4800, 7500, 2, 4]
+    ]
+  },
   'mini-supermarket': {
     label: 'Mini-Supermarket / Retail Shop',
     categories: ['Beverages', 'Groceries', 'Snacks', 'Household', 'Personal Care'],

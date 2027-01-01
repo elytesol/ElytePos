@@ -17,6 +17,7 @@ import CheckoutPage from './components/CheckoutPage.jsx';
 import OrdersPage from './components/OrdersPage.jsx';
 import TrackOrder from './components/TrackOrder.jsx';
 import AboutPage from './components/AboutPage.jsx';
+import ContactPage from './components/ContactPage.jsx';
 import CartDrawer from './components/CartDrawer.jsx';
 import ToastStack from './components/ToastStack.jsx';
 import { EmptyState } from './components/Ui.jsx';
@@ -134,7 +135,8 @@ export default function App() {
       checkout: `Checkout · ${businessName}`,
       orders: `My orders · ${businessName}`,
       track: `Track order · ${businessName}`,
-      about: `About & contact · ${businessName}`,
+      about: `About us · ${businessName}`,
+      contact: `Contact · ${businessName}`,
       notfound: `Page not found · ${businessName}`
     };
     document.title = `${pageTitles[route.view] || businessName} · Online Store`;
@@ -352,6 +354,7 @@ export default function App() {
         )}
 
         {route.view === 'about' && <AboutPage {...shared} />}
+        {route.view === 'contact' && <ContactPage {...shared} />}
 
         {route.view === 'notfound' && (
           <div className="store-container store-inner-page">

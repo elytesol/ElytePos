@@ -1,5 +1,5 @@
 import { whatsappUrl } from '../api.js';
-import { categoryGradient } from '../utils.js';
+import { categoryGradient, categoryImage } from '../utils.js';
 import { Icon } from './Icons.jsx';
 import HeroSlider from './HeroSlider.jsx';
 import ProductCard from './ProductCard.jsx';
@@ -97,7 +97,9 @@ export default function HomePage({
                       style={{ background: categoryGradient(index) }}
                       onClick={() => navigate(`/store/shop?category=${encodeURIComponent(category.id)}`)}
                     >
-                      {category.image_url && <img src={category.image_url} alt="" className="store-category-tile-img" />}
+                      {(category.image_url || categoryImage(category.name)) && (
+                        <img src={category.image_url || categoryImage(category.name)} alt="" className="store-category-tile-img" />
+                      )}
                       <span className="store-category-tile-initial" aria-hidden="true">
                         {String(category.name || '?').charAt(0).toUpperCase()}
                       </span>

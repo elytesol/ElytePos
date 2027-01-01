@@ -1,0 +1,131 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 1528" width="1080" height="1528" role="img" aria-label="Happy New Year 2027 poster for ElytePOS">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#06121f"/>
+      <stop offset="52%" stop-color="#0b2532"/>
+      <stop offset="100%" stop-color="#051c17"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="50%" cy="34%" r="55%">
+      <stop offset="0%" stop-color="#10b981" stop-opacity="0.28"/>
+      <stop offset="55%" stop-color="#065f46" stop-opacity="0.10"/>
+      <stop offset="100%" stop-color="#06121f" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="goldGlow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#f8d77a" stop-opacity="0.35"/>
+      <stop offset="100%" stop-color="#f8d77a" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="gold" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#f9e29c"/>
+      <stop offset="45%" stop-color="#d8ad4f"/>
+      <stop offset="100%" stop-color="#f3d37e"/>
+    </linearGradient>
+    <linearGradient id="emerald" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0f766e"/>
+      <stop offset="100%" stop-color="#065f46"/>
+    </linearGradient>
+    <linearGradient id="screen" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#0f3b35"/>
+      <stop offset="100%" stop-color="#082420"/>
+    </linearGradient>
+    <filter id="softGlow" x="-40%" y="-40%" width="180%" height="180%">
+      <feGaussianBlur stdDeviation="12" result="blur"/>
+      <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+    <pattern id="grid" width="60" height="60" patternUnits="userSpaceOnUse">
+      <path d="M 60 0 L 0 0 0 60" fill="none" stroke="#9be7c4" stroke-opacity="0.045" stroke-width="1"/>
+    </pattern>
+  </defs>
+
+  <!-- Background -->
+  <rect width="1080" height="1528" fill="url(#bg)"/>
+  <rect width="1080" height="1528" fill="url(#grid)"/>
+  <circle cx="540" cy="520" r="620" fill="url(#glow)"/>
+  <circle cx="540" cy="430" r="340" fill="url(#goldGlow)"/>
+
+  <!-- Decorative frame -->
+  <rect x="42" y="42" width="996" height="1444" rx="18" fill="none" stroke="url(#gold)" stroke-opacity="0.55" stroke-width="2"/>
+  <rect x="58" y="58" width="964" height="1412" rx="12" fill="none" stroke="#d8ad4f" stroke-opacity="0.18" stroke-width="1"/>
+
+  <!-- Corner ornaments -->
+  <g stroke="url(#gold)" stroke-width="2" fill="none" opacity="0.75">
+    <path d="M 82 130 L 82 82 L 130 82"/>
+    <path d="M 950 82 L 998 82 L 998 130"/>
+    <path d="M 82 1398 L 82 1446 L 130 1446"/>
+    <path d="M 950 1446 L 998 1446 L 998 1398"/>
+  </g>
+
+  <!-- Confetti & sparkles (Kenyan-inspired gold/emerald accents) -->
+  <g opacity="0.85">
+    <circle cx="180" cy="215" r="5" fill="#f3d37e"/>
+    <circle cx="905" cy="260" r="4" fill="#34d399"/>
+    <circle cx="145" cy="620" r="3.5" fill="#34d399"/>
+    <circle cx="935" cy="700" r="5" fill="#f3d37e"/>
+    <circle cx="230" cy="1020" r="4" fill="#f3d37e"/>
+    <circle cx="860" cy="1080" r="3.5" fill="#34d399"/>
+    <rect x="250" y="160" width="10" height="10" rx="2" transform="rotate(25 255 165)" fill="#34d399" opacity="0.7"/>
+    <rect x="820" y="190" width="12" height="12" rx="2" transform="rotate(-20 826 196)" fill="#f3d37e" opacity="0.8"/>
+    <rect x="140" y="880" width="10" height="10" rx="2" transform="rotate(40 145 885)" fill="#f3d37e" opacity="0.6"/>
+    <rect x="915" y="940" width="11" height="11" rx="2" transform="rotate(-35 920 945)" fill="#34d399" opacity="0.7"/>
+    <path d="M 300 340 l 6 18 l 18 6 l -18 6 l -6 18 l -6 -18 l -18 -6 l 18 -6 z" fill="#f3d37e"/>
+    <path d="M 790 330 l 5 15 l 15 5 l -15 5 l -5 15 l -5 -15 l -15 -5 l 15 -5 z" fill="#34d399"/>
+    <path d="M 200 1130 l 5 14 l 14 5 l -14 5 l -5 14 l -5 -14 l -14 -5 l 14 -5 z" fill="#f3d37e" opacity="0.8"/>
+    <path d="M 880 1210 l 6 16 l 16 6 l -16 6 l -6 16 l -6 -16 l -16 -6 l 16 -6 z" fill="#34d399" opacity="0.8"/>
+  </g>
+
+  <!-- Brand mark -->
+  <g transform="translate(540 175)">
+    <rect x="-46" y="-46" width="92" height="92" rx="22" fill="url(#emerald)" stroke="url(#gold)" stroke-width="2"/>
+    <text x="0" y="18" text-anchor="middle" font-family="Georgia, 'Times New Roman', serif" font-size="54" font-weight="700" fill="url(#gold)">E</text>
+  </g>
+  <text x="540" y="275" text-anchor="middle" font-family="Georgia, 'Times New Roman', serif" font-size="38" letter-spacing="10" fill="#f4e6c3">ELYTEPOS</text>
+  <line x1="400" y1="305" x2="680" y2="305" stroke="url(#gold)" stroke-opacity="0.7" stroke-width="1.5"/>
+
+  <!-- Headline -->
+  <text x="540" y="420" text-anchor="middle" font-family="Georgia, 'Times New Roman', serif" font-size="29" letter-spacing="9" fill="#9be7c4">WISHING YOU A</text>
+  <text x="540" y="530" text-anchor="middle" font-family="Georgia, 'Times New Roman', serif" font-size="84" font-weight="700" fill="url(#gold)" filter="url(#softGlow)">HAPPY NEW YEAR</text>
+  <text x="540" y="690" text-anchor="middle" font-family="Georgia, 'Times New Roman', serif" font-size="168" font-weight="700" letter-spacing="14" fill="url(#gold)">2027</text>
+  <text x="540" y="748" text-anchor="middle" font-family="'Segoe UI', Arial, sans-serif" font-size="24" letter-spacing="4" fill="#cfe9df">SELL SMARTER · GROW TOGETHER</text>
+
+  <!-- POS terminal illustration -->
+  <g transform="translate(540 970)">
+    <ellipse cx="0" cy="205" rx="250" ry="26" fill="#000" opacity="0.35"/>
+    <!-- Receipt -->
+    <g transform="translate(150 -70) rotate(8)">
+      <rect x="0" y="0" width="118" height="230" rx="6" fill="#f8faf9" stroke="#d8ad4f" stroke-opacity="0.5"/>
+      <rect x="16" y="24" width="86" height="8" rx="4" fill="#0f766e"/>
+      <rect x="16" y="48" width="70" height="5" rx="2.5" fill="#94a3b8"/>
+      <rect x="16" y="64" width="82" height="5" rx="2.5" fill="#94a3b8"/>
+      <rect x="16" y="80" width="60" height="5" rx="2.5" fill="#94a3b8"/>
+      <line x1="14" y1="104" x2="104" y2="104" stroke="#cbd5e1" stroke-width="2"/>
+      <rect x="16" y="120" width="78" height="7" rx="3.5" fill="#065f46"/>
+      <text x="59" y="178" text-anchor="middle" font-family="'Segoe UI', Arial, sans-serif" font-size="12" font-weight="700" fill="#065f46">THANK YOU</text>
+    </g>
+    <!-- Terminal body -->
+    <rect x="-190" y="-130" width="330" height="320" rx="28" fill="#102b2c" stroke="url(#gold)" stroke-width="3"/>
+    <rect x="-166" y="-106" width="282" height="176" rx="14" fill="url(#screen)" stroke="#34d399" stroke-opacity="0.35"/>
+    <text x="-25" y="-68" text-anchor="middle" font-family="'Segoe UI', Arial, sans-serif" font-size="13" letter-spacing="2" fill="#9be7c4">ELYTEPOS</text>
+    <text x="-25" y="-20" text-anchor="middle" font-family="Georgia, serif" font-size="34" font-weight="700" fill="#f9e29c">KSh 12,500</text>
+    <rect x="-110" y="4" width="170" height="34" rx="8" fill="#065f46"/>
+    <text x="-25" y="27" text-anchor="middle" font-family="'Segoe UI', Arial, sans-serif" font-size="14" font-weight="700" fill="#ffffff">M-PESA PAID</text>
+    <!-- Keypad -->
+    <g fill="#1c3f3d" stroke="#34d399" stroke-opacity="0.25">
+      <rect x="-156" y="90" width="54" height="36" rx="7"/>
+      <rect x="-88" y="90" width="54" height="36" rx="7"/>
+      <rect x="-20" y="90" width="54" height="36" rx="7"/>
+      <rect x="-156" y="138" width="54" height="36" rx="7"/>
+      <rect x="-88" y="138" width="54" height="36" rx="7"/>
+      <rect x="-20" y="138" width="54" height="36" rx="7"/>
+    </g>
+    <g fill="#9be7c4" font-family="'Segoe UI', Arial, sans-serif" font-size="15" font-weight="700" text-anchor="middle">
+      <text x="-129" y="113">1</text><text x="-61" y="113">2</text><text x="7" y="113">3</text>
+      <text x="-129" y="161">4</text><text x="-61" y="161">5</text><text x="7" y="161">6</text>
+    </g>
+    <!-- Base -->
+    <rect x="-210" y="190" width="370" height="26" rx="12" fill="#0a1e20" stroke="#d8ad4f" stroke-opacity="0.45"/>
+  </g>
+
+  <!-- Closing wishes -->
+  <text x="540" y="1280" text-anchor="middle" font-family="Georgia, 'Times New Roman', serif" font-size="27" fill="#f4e6c3">May your counters be busy, your stock well managed,</text>
+  <text x="540" y="1322" text-anchor="middle" font-family="Georgia, 'Times New Roman', serif" font-size="27" fill="#f4e6c3">and your business flourish in the year ahead.</text>
+  <text x="540" y="1392" text-anchor="middle" font-family="'Segoe UI', Arial, sans-serif" font-size="18" letter-spacing="5" fill="#9be7c4">FROM THE ELYTEPOS FAMILY · KENYA</text>
+</svg>

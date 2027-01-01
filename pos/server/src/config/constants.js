@@ -106,7 +106,7 @@ export const TENDER_METHODS = ['CASH', 'MPESA', 'BANK', 'OTHER'];
 export const STOCK_MOVEMENT_TYPES = ['RECEIPT', 'SALE', 'ADJUSTMENT', 'VOID', 'RETURN', 'DAMAGE', 'STORE_ORDER'];
 
 export const DEFAULT_SETTINGS = {
-  businessName: 'ElytePOS Bar',
+  businessName: 'TenWi Boutique',
   businessNameSw: '',
   address: 'Nairobi, Kenya',
   phone: '',
