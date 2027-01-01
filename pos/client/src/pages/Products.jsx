@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { Download, Filter, Pencil, Plus, Search, Trash2 } from 'lucide-react';
+import { Download, Filter, ImagePlus, Pencil, Plus, Search, Trash2 } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import { api, formatMoney } from '../api';
 import { useAuth } from '../context/AuthContext';
 import { useBranch } from '../context/BranchContext';
@@ -194,6 +195,7 @@ export default function Products() {
       <div className="page-header">
         <div><h1>Products</h1><p className="muted">Manage your catalogue, pricing and stock levels.</p></div>
         <div className="row-actions">
+          {has('products.write') && <Link className="btn btn-secondary" to="/product-images"><ImagePlus size={17} /> Bulk product photos</Link>}
           {has('products.write') && <button className="btn btn-secondary" onClick={() => setImportOpen(true)}><Download size={17} /> Import opening stock</button>}
           {has('products.write') && <button className="btn btn-primary" onClick={openNew}><Plus size={17} /> New product</button>}
         </div>

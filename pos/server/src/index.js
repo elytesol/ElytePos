@@ -26,6 +26,7 @@ import auditRoutes from './routes/audit.js';
 import shiftsRoutes from './routes/shifts.js';
 import expensesRoutes from './routes/expenses.js';
 import storeRoutes, { adminRouter as storeAdminRoutes } from './routes/store.js';
+import productImageRoutes from './routes/product-images.js';
 import { getEdition } from './config/edition.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -61,6 +62,7 @@ export function createApp() {
   app.post('/api/mpesa/callback', handleMpesaCallback);
 
   app.use('/api/auth', authRoutes);
+  app.use('/api/products/images', productImageRoutes);
   app.use('/api/products', productRoutes);
   app.use('/api/categories', categoryRoutes);
   app.use('/api/suppliers', supplierRoutes);

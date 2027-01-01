@@ -26,6 +26,7 @@ import {
   Clock,
   CreditCard,
   Globe,
+  ImagePlus,
   TrendingUp,
   Truck,
   UserCog,
@@ -42,6 +43,7 @@ import Login from './pages/Login';
 import Dashboard from './pages/Dashboard';
 import POS from './pages/POS';
 import Products from './pages/Products';
+import ProductImages from './pages/ProductImages';
 import Stock from './pages/Stock';
 import Suppliers from './pages/Suppliers';
 import Customers from './pages/Customers';
@@ -60,6 +62,7 @@ const NAV_ITEMS = [
   { to: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
   { to: '/pos', label: 'Point of Sale', icon: ShoppingCart, permission: 'pos.create' },
   { to: '/products', label: 'Products', icon: Package, permission: 'products.read' },
+  { to: '/product-images', label: 'Bulk product photos', icon: ImagePlus, permission: 'products.write' },
   { to: '/stock', label: 'Stock', icon: Boxes, permission: 'stock.read' },
   { to: '/suppliers', label: 'Suppliers', icon: Truck, permission: 'suppliers.read' },
   { to: '/customers', label: 'Customers', icon: UsersRound, permission: 'customers.read' },
@@ -243,6 +246,7 @@ export default function App() {
                   <Route path="/dashboard" element={<Dashboard />} />
                   <Route path="/pos" element={<ProtectedRoute permission="pos.create"><POS /></ProtectedRoute>} />
                   <Route path="/products" element={<ProtectedRoute permission="products.read"><Products /></ProtectedRoute>} />
+                  <Route path="/product-images" element={<ProtectedRoute permission="products.write"><ProductImages /></ProtectedRoute>} />
                   <Route path="/stock" element={<ProtectedRoute permission="stock.read"><Stock /></ProtectedRoute>} />
                   <Route path="/suppliers" element={<ProtectedRoute permission="suppliers.read"><Suppliers /></ProtectedRoute>} />
                   <Route path="/customers" element={<ProtectedRoute permission="customers.read"><Customers /></ProtectedRoute>} />

@@ -60,7 +60,8 @@ export function withQuery(path, params) {
 async function request(method, path, body, options = {}) {
   const headers = { Accept: options.text ? 'text/html' : 'application/json' };
   const hasBody = body !== undefined && body !== null;
-  if (hasBody) headers['Content-Type'] = 'application/json';
+  const isForm = typeof FormData !== 'undefined' && body instanceof FormData;
+  if (hasBody && !isForm) headers['Content-Type'] = 'application/json';
 
   const token = getToken();
   if (token) headers.Authorization = `Bearer ${token}`;
@@ -70,7 +71,7 @@ async function request(method, path, body, options = {}) {
     response = await fetch(`/api${path}`, {
       method,
       headers,
-      body: hasBody ? JSON.stringify(body) : undefined
+      body: hasBody ? (isForm ? body : JSON.stringify(body)) : undefined
     });
   } catch {
     throw new Error('Cannot reach the server. Check your connection and try again.');
@@ -105,6 +106,8 @@ export const api = {
   post: (path, body) => request('POST', path, body),
   put: (path, body) => request('PUT', path, body),
   del: (path, body) => request('DELETE', path, body),
+  /** Multipart upload (FormData); the auth header is added automatically. */
+  upload: (path, formData) => request('POST', path, formData),
   /** Raw text request (used for printable HTML receipts, keeps the auth header). */
   text: (path) => request('GET', path, undefined, { text: true })
 };

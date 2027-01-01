@@ -734,6 +734,31 @@ tbody td strong { font-weight: 650; }
 .import-summary { display: flex; flex-wrap: wrap; gap: 14px; font-size: 13px; font-weight: 600; margin-bottom: 10px; }
 .import-summary span { display: inline-flex; align-items: center; gap: 5px; }
 
+/* Bulk product photos */
+.upload-dropzone {
+  margin: 20px; padding: 34px 20px; border: 2px dashed var(--border); border-radius: 12px;
+  display: flex; flex-direction: column; align-items: center; text-align: center; gap: 6px;
+  color: var(--primary); background: var(--soft, #f8fafc); transition: border-color .15s, background .15s;
+}
+.upload-dropzone.drag-over { border-color: var(--emerald); background: #ecfdf5; }
+.upload-dropzone h3 { margin: 6px 0 0; color: var(--text); }
+.upload-dropzone p { margin: 0 0 8px; }
+.upload-dropzone input[type="file"] { max-width: 320px; font-size: 13px; }
+.grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+@media (max-width: 900px) { .grid-3 { grid-template-columns: 1fr; } }
+.info-tile { background: var(--soft, #f8fafc); border: 1px solid var(--border); border-radius: 10px; padding: 14px; }
+.info-tile strong { font-size: 13px; }
+.info-tile p { margin: 6px 0 0; font-size: 12.5px; line-height: 1.55; }
+.info-tile code { background: #e2e8f0; border-radius: 4px; padding: 1px 4px; font-size: 11.5px; }
+.photo-chips { display: flex; flex-wrap: wrap; gap: 6px; max-height: 150px; overflow: auto; }
+.photo-chip {
+  display: inline-flex; align-items: center; gap: 6px; padding: 5px 8px; border-radius: 7px;
+  border: 1px solid var(--border); background: var(--soft, #f8fafc); font-size: 12px; max-width: 260px;
+}
+.photo-chip button { border: 0; background: transparent; color: var(--muted); cursor: pointer; display: grid; place-items: center; padding: 0; }
+.photo-chip button:hover { color: #dc2626; }
+.error-banner { display: flex; align-items: center; gap: 8px; background: #fef2f2; color: #b91c1c; border: 1px solid #fecaca; border-radius: 8px; padding: 10px 12px; font-size: 13px; }
+
 @media print {
   .sidebar, .topbar, .toast-stack { display: none !important; }
   .main-area { margin-left: 0; }
