@@ -5,4 +5,4 @@ deployment:
   tasks:
     - cd "$DEPLOYDIR" || exit 1
     - if [ -d "$HOME/nodevenv/elytepos/22/bin" ]; then export PATH="$HOME/nodevenv/elytepos/22/bin:$PATH"; fi
-    - node cpanel-build.js
+    - node cpanel_build.js

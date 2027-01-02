@@ -10,7 +10,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = path.dirname(fileURLToPath(import.meta.url));
-const logFile = path.join(os.homedir(), 'elytepos-build.log');
+const logFile = path.join(os.homedir(), 'elytepos_build.log');
 const lines = [];
 
 function log(text) {
