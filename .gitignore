@@ -15,3 +15,7 @@ backups/
 *.AppImage
 *.deb
 release/
+.htaccess
+.user.ini
+.php.ini
+tmp/
