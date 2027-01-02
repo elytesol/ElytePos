@@ -4,7 +4,7 @@
 deployment:
   tasks:
     - cd "$DEPLOYDIR" || exit 1
-    - if [ -d "$HOME/nodevenv/saas.elytesol.com/24/bin" ]; then export PATH="$HOME/nodevenv/saas.elytesol.com/24/bin:$PATH"; fi
+    - if [ -d "$HOME/nodevenv/elytepos/22/bin" ]; then export PATH="$HOME/nodevenv/elytepos/22/bin:$PATH"; fi
     - npm ci --no-audit --no-fund
     - npm run build
     - cd "$DEPLOYDIR/pos" && npm ci --no-audit --no-fund && npm run build && npx vite build --config vite.store.config.js
