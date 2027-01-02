@@ -1,0 +1,13 @@
+---
+# cPanel Git Version Control deployment tasks.
+# Configure the Git repository to clone into the saas.elytesol.com document root.
+deployment:
+  tasks:
+    - cd "$DEPLOYDIR" || exit 1
+    - if [ -d "$HOME/nodevenv/saas.elytesol.com/24/bin" ]; then export PATH="$HOME/nodevenv/saas.elytesol.com/24/bin:$PATH"; fi
+    - npm ci --no-audit --no-fund
+    - npm run build
+    - cd "$DEPLOYDIR/pos" && npm ci --no-audit --no-fund && npm run build && npx vite build --config vite.store.config.js
+    - mkdir -p "$DEPLOYDIR/public/downloads"
+    - cp -f "$HOME/elytepos-downloads/"*.exe "$DEPLOYDIR/public/downloads/" 2>/dev/null || true
+    - mkdir -p "$DEPLOYDIR/tmp" "$DEPLOYDIR/pos/tmp" && touch "$DEPLOYDIR/tmp/restart.txt" "$DEPLOYDIR/pos/tmp/restart.txt"
