@@ -40,9 +40,9 @@ function step(command, cwd) {
 try {
   log('Starting ElytePOS cPanel build');
   log(`Node ${process.version}, npm on PATH: ${execSync('npm -v', { encoding: 'utf8' }).trim()}`);
-  step('npm ci --no-audit --no-fund', root);
+  step('npm ci --include=dev --no-audit --no-fund', root);
   step('npm run build', root);
-  step('npm ci --no-audit --no-fund', path.join(root, 'pos'));
+  step('npm ci --include=dev --no-audit --no-fund', path.join(root, 'pos'));
   step('npm run build', path.join(root, 'pos'));
   step('npx vite build --config vite.store.config.js', path.join(root, 'pos'));
   const downloads = path.join(os.homedir(), 'elytepos-downloads');
