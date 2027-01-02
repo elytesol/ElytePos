@@ -10,6 +10,10 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = path.dirname(fileURLToPath(import.meta.url));
+const nodeVenvBin = path.join(os.homedir(), 'nodevenv', 'elytepos', '22', 'bin');
+if (fs.existsSync(nodeVenvBin) && !process.env.PATH.split(path.delimiter).includes(nodeVenvBin)) {
+  process.env.PATH = nodeVenvBin + path.delimiter + process.env.PATH;
+}
 const logFile = path.join(os.homedir(), 'elytepos_build.log');
 const lines = [];
 
